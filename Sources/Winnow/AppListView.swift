@@ -1,0 +1,156 @@
+import SwiftUI
+import WinnowKit
+
+/// The overview: the apps of one sidebar list, with search, sorting and the drop zone.
+struct AppListView: View {
+    @Bindable var app: AppModel
+    @FocusState private var isSearching: Bool
+    @State private var entrance = EntranceClock()
+    @State private var isDropTargeted = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                ColumnTitle(L("App")).frame(maxWidth: .infinity, alignment: .leading)
+                ColumnTitle(L("Last Used")).frame(width: 150, alignment: .leading)
+                ColumnTitle(L("Size")).frame(width: 90, alignment: .trailing)
+                Color.clear.frame(width: 20, height: 1)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
+
+            list
+            DropZone(isTargeted: isDropTargeted)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 16)
+                .padding(.top, 8)
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            app.open(urls)
+        } isTargeted: {
+            isDropTargeted = $0
+        }
+        .navigationTitle(app.screen.title)
+        .searchable(text: $app.search, placement: .toolbar, prompt: Text(L("Search apps")))
+        .searchFocused($isSearching)
+        .onChange(of: app.searchRequests) { isSearching = true }
+        .toolbar {
+            ToolbarItem {
+                Picker(L("Sort By"), selection: $app.sort) {
+                    ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .help(L("Sort By"))
+            }
+            ToolbarSpacer(.fixed)
+            ToolbarItem {
+                Button(L("Choose App…"), systemImage: "plus.app") { app.chooseApp() }
+                    .help(L("Choose an app to see its parts"))
+            }
+        }
+        .task {
+            try? await Task.sleep(for: EntranceClock.duration)
+            entrance.finish()
+        }
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        let apps = app.visibleApps
+        if !app.hasScanned {
+            ProgressView(L("Looking for apps…"))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if apps.isEmpty {
+            ContentUnavailableView {
+                Label(emptyTitle, systemImage: app.search.isEmpty ? app.screen.systemImage : "magnifyingglass")
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(apps.enumerated()), id: \.element.id) { index, item in
+                        Button { app.open(item) } label: { AppRow(app: item) }
+                            .buttonStyle(RowButtonStyle())
+                            .staggered(index, isActive: entrance.isRunning)
+                    }
+                }
+                .padding(.horizontal, 12)
+            }
+        }
+    }
+
+    private var emptyTitle: String {
+        if !app.search.isEmpty { return L("No apps match \(app.search)") }
+        switch app.screen {
+        case .largeApps: return L("No apps of \(app.settings.largeThreshold.title) or more")
+        case .unusedApps: return L("Every app was used in the last \(app.settings.unusedPeriod.title)")
+        default: return L("No apps found")
+        }
+    }
+}
+
+private struct AppRow: View {
+    var app: InstalledApp
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                FileIcon(url: app.url, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.name).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                    if let version = app.version {
+                        Text(L("Version \(version)")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(app.lastUsed.map { Format.day($0) } ?? L("Unknown"))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: 150, alignment: .leading)
+            Group {
+                if let size = app.size {
+                    Text(Format.bytes(size)).fontWeight(.semibold).monospacedDigit()
+                } else {
+                    ProgressView().controlSize(.small).accessibilityLabel(L("Measuring"))
+                }
+            }
+            .frame(width: 90, alignment: .trailing)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 54)
+    }
+}
+
+/// Where an app can be dropped. The whole list takes the drop; this shows that it does.
+private struct DropZone: View {
+    var isTargeted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isDown = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "square.and.arrow.down")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Theme.accent)
+                .offset(y: reduceMotion ? 0 : (isDown ? 3 : -2))
+                .accessibilityHidden(true)
+            Text(L("Drop an app here to remove it")).fontWeight(.semibold)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 52)
+        .winnowGlass(in: Capsule(), tint: isTargeted ? Theme.accent.opacity(0.25) : nil)
+        .scaleEffect(isTargeted && !reduceMotion ? 1.02 : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isTargeted)
+        .rises(after: 0.5)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { isDown = true }
+        }
+    }
+}

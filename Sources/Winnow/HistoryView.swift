@@ -1,0 +1,106 @@
+import SwiftUI
+import WinnowKit
+
+/// Past removals, newest first, each with a way back while it is still in the Trash.
+struct HistoryView: View {
+    @Bindable var app: AppModel
+    @State private var isConfirmingClear = false
+    @State private var entrance = EntranceClock()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                ColumnTitle(L("Removed")).frame(maxWidth: .infinity, alignment: .leading)
+                ColumnTitle(L("Date")).frame(width: 170, alignment: .leading)
+                ColumnTitle(L("Parts")).frame(width: 80, alignment: .leading)
+                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                Color.clear.frame(width: 190, height: 1)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
+
+            if app.history.isEmpty {
+                ContentUnavailableView {
+                    Label(L("Nothing removed yet"), systemImage: Screen.history.systemImage)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(app.history.enumerated()), id: \.element.id) { index, record in
+                            row(record).staggered(index, isActive: entrance.isRunning)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 16)
+                }
+            }
+        }
+        .navigationTitle(Screen.history.title)
+        .toolbar {
+            ToolbarItem {
+                Button(L("Clear History…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(app.history.isEmpty || !app.canChangeHistory)
+                    .help(L("Empty this list. What is in the Trash stays there."))
+            }
+        }
+        .clearHistoryDialog(isPresented: $isConfirmingClear, app: app)
+        .task {
+            try? await Task.sleep(for: EntranceClock.duration)
+            entrance.finish()
+        }
+    }
+
+    private func row(_ record: RemovalRecord) -> some View {
+        // An app's own removal shows under its name, what it left behind as leftovers of it.
+        let owner = record.name ?? record.bundleID ?? ""
+        let title = record.source == .leftovers ? L("Leftovers of \(owner)") : owner
+        return HStack(spacing: 12) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Format.date(record.date))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(width: 170, alignment: .leading)
+            Text(Format.count(record.items.count))
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+                .frame(width: 80, alignment: .leading)
+            Text(Format.bytes(record.size))
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .frame(width: 80, alignment: .trailing)
+            Group {
+                if app.restorable.contains(record.id) {
+                    Button(L("Put Back"), systemImage: "arrow.uturn.backward") { app.putBack([record]) }
+                        .labelStyle(.titleAndIcon)
+                        .secondaryActionStyle()
+                        .disabled(!app.canPutBack(record))
+                        .accessibilityLabel(L("Put \(title) back"))
+                } else {
+                    Text(L("No longer in the Trash")).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            .frame(width: 190, alignment: .trailing)
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 54)
+        .modifier(RowHover(cornerRadius: 14))
+    }
+}
+
+extension View {
+    /// The question before the history is emptied, the same from the list and from Settings.
+    func clearHistoryDialog(isPresented: Binding<Bool>, app: AppModel) -> some View {
+        confirmationDialog(L("Clear the history?"), isPresented: isPresented, titleVisibility: .visible) {
+            Button(L("Clear History"), role: .destructive) { app.clearHistory() }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: {
+            Text(L("Only the list goes. What is in the Trash stays there, but Winnow can no longer put it back for you or list what those apps left behind."))
+        }
+    }
+}

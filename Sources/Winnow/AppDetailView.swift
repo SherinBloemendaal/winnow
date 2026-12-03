@@ -1,0 +1,182 @@
+import SwiftUI
+import WinnowKit
+
+/// One app and everything that belongs to it, with a checkbox per part.
+struct AppDetailView: View {
+    @Bindable var app: AppModel
+    @Bindable var model: DetailModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if let notice {
+                NoticeBlock(text: notice)
+                    .padding(.horizontal, 32)
+                    .padding(.bottom, 12)
+            }
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 28, height: 1)
+                ColumnTitle(L("Kind")).frame(width: 170, alignment: .leading)
+                ColumnTitle(L("Location")).frame(maxWidth: .infinity, alignment: .leading)
+                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                Color.clear.frame(width: 28, height: 1)
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 8)
+
+            if model.isLoading {
+                ProgressView(L("Looking for parts…"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 2) {
+                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                            PartRow(item: item, isOn: binding(for: item), isLocked: model.protection != nil)
+                                .staggered(index)
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
+            footer
+        }
+        .navigationTitle(model.app.name)
+        .toolbar(removing: .title)
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button(app.screen.title, systemImage: "chevron.left") { app.closeDetail() }
+                    .labelStyle(.titleAndIcon)
+                    .help(L("Back to the list"))
+            }
+            ToolbarItem {
+                Button(L("Show in Finder"), systemImage: "folder") { app.showInFinder() }
+                    .labelStyle(.titleAndIcon)
+                    .help(L("Show \(model.app.name) in Finder"))
+            }
+        }
+    }
+
+    /// Why nothing can be removed, or why only the app itself is offered.
+    private var notice: String? {
+        let name = model.app.name
+        if let protection = model.protection { return protection.explanation(for: name) }
+        switch model.offer {
+        case .offered:
+            return nil
+        case .otherCopies(let copies):
+            let places = copies.map { Format.path($0) }.formatted(.list(type: .and))
+            return L("Another copy of \(name) is at \(places). Both use the same files in the Library, so only the app itself is offered.")
+        case .unknown:
+            return L("Winnow could not find out whether another copy of \(name) is on this Mac, so only the app itself is offered.")
+        case .appleApp:
+            return L("\(name) is an app from Apple. Its files in the Library are part of macOS, so only the app itself is offered.")
+        case .noUsableIdentifier:
+            return L("\(name) has no identifier that Winnow can match files on, so only the app itself is offered.")
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 16) {
+            FileIcon(url: model.app.url, size: 60)
+                .rises(after: 0)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.app.name).font(.system(size: 24, weight: .bold))
+                HStack(spacing: 8) {
+                    if let version = model.app.version {
+                        Pill(text: L("Version \(version)"))
+                    }
+                    Pill(text: model.app.lastUsed.map { L("Last used \(Format.day($0).lowercased())") } ?? L("Last use unknown"))
+                }
+            }
+            .rises(after: 0.05)
+            Spacer(minLength: 12)
+            VStack(alignment: .trailing, spacing: 2) {
+                if model.isLoading {
+                    ProgressView().controlSize(.small)
+                } else {
+                    CountUp(value: Double(model.totalSize)) { Format.bytes(Int64($0)) }
+                        .font(.system(size: 28, weight: .bold))
+                    Text(model.items.count == 1 ? L("1 part found") : L("\(Format.count(model.items.count)) parts found"))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 20)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Text(L("\(Format.count(model.selection.count)) of \(Format.count(model.items.count)) selected, \(Format.bytes(model.selectedSize))"))
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(L("Cancel")) { app.closeDetail() }
+                .secondaryActionStyle()
+                .keyboardShortcut(.cancelAction)
+            Button(L("Move to Trash"), systemImage: "trash") { app.moveToTrash() }
+                .labelStyle(.titleAndIcon)
+                .destructiveActionStyle()
+                .disabled(!app.canMoveToTrash)
+        }
+        .controlSize(.large)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .frame(height: 60)
+        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .padding(.top, 8)
+        .rises(after: 0.45)
+    }
+
+    private func binding(for item: RelatedItem) -> Binding<Bool> {
+        Binding(
+            get: { model.selection.contains(item.url) },
+            set: { isOn in
+                if isOn { model.selection.insert(item.url) } else { model.selection.remove(item.url) }
+            }
+        )
+    }
+}
+
+private struct PartRow: View {
+    var item: RelatedItem
+    @Binding var isOn: Bool
+    var isLocked: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Toggle(L("Remove \(item.kind.title)"), isOn: $isOn)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .disabled(isLocked)
+                .frame(width: 28)
+            Text(item.kind.title)
+                .fontWeight(.semibold)
+                .lineLimit(1)
+                .frame(width: 170, alignment: .leading)
+            Text(Format.path(item.url))
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Format.path(item.url))
+            Text(Format.bytes(item.size))
+                .monospacedDigit()
+                .frame(width: 80, alignment: .trailing)
+            Button(L("Show \(item.kind.title) in Finder"), systemImage: "folder") { Reveal.inFinder([item.url]) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .frame(width: 28)
+                .help(L("Show in Finder"))
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .contentShape(Rectangle())
+        .onTapGesture { if !isLocked { isOn.toggle() } }
+        .modifier(RowHover())
+    }
+}

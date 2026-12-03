@@ -1,0 +1,204 @@
+import SwiftUI
+import WinnowKit
+
+/// Files of apps that are no longer on this Mac, one row per former app.
+struct LeftoversView: View {
+    @Bindable var app: AppModel
+    @State private var expanded: Set<String> = []
+    @State private var entrance = EntranceClock()
+
+    private var totalSize: Int64 { app.leftovers.reduce(0) { $0 + $1.size } }
+    private var selectedSize: Int64 { app.selectedLeftovers.reduce(0) { $0 + $1.size } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(L("Leftovers")).font(.system(size: 24, weight: .bold))
+                HelpTip(text: L("What is left of apps you removed with Winnow. Nothing is checked until you check it."))
+                Spacer()
+                if !app.leftovers.isEmpty {
+                    Text(Format.bytes(totalSize)).font(.system(size: 24, weight: .bold)).monospacedDigit()
+                }
+            }
+            .padding(.horizontal, 32)
+            .padding(.top, 14)
+            .padding(.bottom, 18)
+            .rises(after: 0)
+
+            HStack(spacing: 12) {
+                Color.clear.frame(width: 28, height: 1)
+                ColumnTitle(L("From App")).frame(maxWidth: .infinity, alignment: .leading)
+                ColumnTitle(L("Files")).frame(width: 130, alignment: .leading)
+                ColumnTitle(L("Last Changed")).frame(width: 170, alignment: .leading)
+                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                Color.clear.frame(width: 28, height: 1)
+            }
+            .padding(.horizontal, 32)
+            .padding(.bottom, 8)
+
+            content
+            footer
+        }
+        .navigationTitle(Screen.leftovers.title)
+        .toolbar(removing: .title)
+        .task {
+            try? await Task.sleep(for: EntranceClock.duration)
+            entrance.finish()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if app.leftovers.isEmpty {
+            if app.isScanningLeftovers || !app.hasScanned {
+                ProgressView(L("Looking for leftovers…"))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ContentUnavailableView {
+                    Label(L("Nothing left of apps you removed with Winnow"), systemImage: "checkmark.circle")
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(app.leftovers.enumerated()), id: \.element.id) { index, group in
+                        LeftoverRow(
+                            group: group,
+                            title: group.name,
+                            isOn: binding(for: group),
+                            isExpanded: expandedBinding(for: group)
+                        )
+                        .staggered(index, isActive: entrance.isRunning)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Text(L("\(Format.count(app.selectedLeftovers.count)) of \(Format.count(app.leftovers.count)) selected, \(Format.bytes(selectedSize))"))
+                .fontWeight(.semibold)
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(L("Show in Finder")) { app.showInFinder() }
+                .secondaryActionStyle()
+                .disabled(!app.canShowInFinder)
+            Button(L("Move to Trash"), systemImage: "trash") { app.moveToTrash() }
+                .labelStyle(.titleAndIcon)
+                .destructiveActionStyle()
+                .disabled(!app.canMoveToTrash)
+        }
+        .controlSize(.large)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .frame(height: 60)
+        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .padding(.top, 8)
+        .rises(after: 0.45)
+    }
+
+    private func binding(for group: LeftoverGroup) -> Binding<Bool> {
+        Binding(
+            get: { app.leftoverSelection.contains(group.id) },
+            set: { isOn in
+                if isOn { app.leftoverSelection.insert(group.id) } else { app.leftoverSelection.remove(group.id) }
+            }
+        )
+    }
+
+    private func expandedBinding(for group: LeftoverGroup) -> Binding<Bool> {
+        Binding(
+            get: { expanded.contains(group.id) },
+            set: { isOn in
+                if isOn { expanded.insert(group.id) } else { expanded.remove(group.id) }
+            }
+        )
+    }
+}
+
+private struct LeftoverRow: View {
+    var group: LeftoverGroup
+    var title: String
+    @Binding var isOn: Bool
+    @Binding var isExpanded: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Toggle(L("Remove leftovers of \(title)"), isOn: $isOn)
+                    .toggleStyle(.checkbox)
+                    .labelsHidden()
+                    .frame(width: 28)
+                HStack(spacing: 12) {
+                    Text(String(title.prefix(1)).uppercased())
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 36, height: 36)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 10)
+                                .strokeBorder(.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        }
+                        .accessibilityHidden(true)
+                    Text(title).font(.system(size: 14, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Format.files(group.fileCount))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 130, alignment: .leading)
+                Text(group.modified.map { Format.day($0) } ?? L("Unknown"))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .frame(width: 170, alignment: .leading)
+                Text(Format.bytes(group.size))
+                    .fontWeight(.semibold)
+                    .monospacedDigit()
+                    .frame(width: 80, alignment: .trailing)
+                Button(
+                    isExpanded ? L("Hide the files of \(title)") : L("Show the files of \(title)"),
+                    systemImage: "chevron.right"
+                ) { isExpanded.toggle() }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .frame(width: 28)
+                    .help(isExpanded ? L("Hide the files") : L("Show the files"))
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 54)
+            .contentShape(Rectangle())
+            .onTapGesture { isOn.toggle() }
+
+            if isExpanded {
+                VStack(spacing: 0) {
+                    ForEach(group.items) { item in
+                        HStack(spacing: 12) {
+                            Text(item.kind.title).frame(width: 150, alignment: .leading)
+                            Text(Format.path(item.url))
+                                .font(.system(size: 12, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .help(Format.path(item.url))
+                            Text(Format.bytes(item.size)).monospacedDigit().foregroundStyle(.secondary)
+                            Button(L("Show \(item.kind.title) in Finder"), systemImage: "folder") { Reveal.inFinder([item.url]) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                                .help(L("Show in Finder"))
+                        }
+                        .frame(height: 30)
+                    }
+                }
+                .padding(.leading, 100)
+                .padding(.trailing, 12)
+                .padding(.bottom, 8)
+            }
+        }
+        .modifier(RowHover(cornerRadius: 14))
+    }
+}

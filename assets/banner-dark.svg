@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="Winnow: remove apps and what they leave behind">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E1522"/><stop offset="1" stop-color="#142038"/></linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.2" r="0.6"><stop offset="0" stop-color="#5AA2FF" stop-opacity="0.18"/><stop offset="1" stop-color="#5AA2FF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="iconBg" x1="0.15" y1="0" x2="0.85" y2="1"><stop offset="0" stop-color="#3D8BF5"/><stop offset="0.5" stop-color="#0A5FD9"/><stop offset="1" stop-color="#0845A6"/></linearGradient>
+    <radialGradient id="iconShine" cx="0.28" cy="0.16" r="0.78"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/><stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <linearGradient id="iconBasket" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DCEAFF"/></linearGradient>
+    <clipPath id="squircle"><rect x="100" y="100" width="824" height="824" rx="186"/></clipPath>
+    <filter id="iconShadow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="14"/>
+      <feOffset dx="0" dy="12" result="blur"/>
+      <feComponentTransfer><feFuncA type="linear" slope="0.3"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#glow)"/>
+  <g opacity="0.55">
+    <g fill="none" stroke-linecap="round" stroke-width="10">
+      <path d="M800 148 C 870 112, 950 112, 1030 142" stroke="#5AA2FF" opacity="0.50"/>
+      <path d="M850 196 C 930 164, 1010 166, 1100 196" stroke="#8CC0FF" opacity="0.40"/>
+      <path d="M910 102 C 970 80, 1050 82, 1120 104" stroke="#5AA2FF" opacity="0.28"/>
+      <path d="M960 226 C 1010 208, 1080 210, 1140 226" stroke="#8CC0FF" opacity="0.24"/>
+    </g>
+    <g fill="#5AA2FF">
+      <circle cx="1066" cy="150" r="7" opacity="0.50"/>
+      <circle cx="1104" cy="128" r="5" opacity="0.38"/>
+      <circle cx="1136" cy="168" r="6" opacity="0.30"/>
+      <circle cx="1150" cy="118" r="4" opacity="0.24"/>
+      <circle cx="1128" cy="200" r="4" opacity="0.30"/>
+      <circle cx="1154" cy="74" r="5" opacity="0.20"/>
+    </g>
+  </g>
+  <g transform="translate(75.5,75.5) scale(0.165)">
+    <g filter="url(#iconShadow)">
+      <g clip-path="url(#squircle)">
+        <rect x="100" y="100" width="824" height="824" fill="url(#iconBg)"/>
+        <rect x="100" y="100" width="824" height="824" fill="url(#iconShine)"/>
+        <rect x="100.5" y="100.5" width="823" height="823" rx="186" fill="none" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="2"/>
+      </g>
+    </g>
+    <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="30">
+      <path d="M520 300 C 600 262, 668 262, 736 290" stroke-opacity="0.55"/>
+      <path d="M560 388 C 636 356, 708 358, 782 388" stroke-opacity="0.42"/>
+      <path d="M610 474 C 668 452, 726 454, 780 474" stroke-opacity="0.30"/>
+    </g>
+    <g fill="#FFFFFF">
+      <circle cx="372" cy="318" r="34"/>
+      <circle cx="286" cy="420" r="38"/>
+      <circle cx="430" cy="446" r="42"/>
+      <circle cx="318" cy="530" r="30"/>
+      <circle cx="520" cy="540" r="34"/>
+    </g>
+    <path d="M232 610 H792 a28 28 0 0 1 27 35 C 786 760, 668 820, 512 820 C 356 820, 238 760, 205 645 a28 28 0 0 1 27 -35 Z" fill="url(#iconBasket)"/>
+  </g>
+  <text x="250" y="160" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="84" font-weight="800" letter-spacing="-2" fill="#F1F6FF">Winnow</text>
+  <text x="254" y="208" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Helvetica, Arial, sans-serif" font-size="28" font-weight="500" fill="#A9B8D0">Remove apps and what they leave behind.</text>
+  <g font-family="ui-monospace, 'SF Mono', Menlo, Consolas, monospace" font-size="15" fill="#A9B8D0">
+    <rect x="254" y="236" width="154" height="30" rx="15" fill="#16233B" stroke="#27406B"/><text x="331" y="256" text-anchor="middle">see every part</text>
+    <rect x="418" y="236" width="136" height="30" rx="15" fill="#16233B" stroke="#27406B"/><text x="486" y="256" text-anchor="middle">to the Trash</text>
+    <rect x="564" y="236" width="100" height="30" rx="15" fill="#16233B" stroke="#27406B"/><text x="614" y="256" text-anchor="middle">put back</text>
+    <rect x="674" y="236" width="128" height="30" rx="15" fill="#16233B" stroke="#27406B"/><text x="738" y="256" text-anchor="middle">native macOS</text>
+  </g>
+</svg>

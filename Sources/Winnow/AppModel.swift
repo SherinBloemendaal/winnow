@@ -1,0 +1,947 @@
+import AppKit
+import Observation
+import SwiftUI
+import UniformTypeIdentifiers
+import WinnowKit
+
+/// The screens in the sidebar.
+enum Screen: String, Hashable, CaseIterable, Identifiable {
+    case allApps
+    case largeApps
+    case unusedApps
+    case leftovers
+    case history
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .allApps: L("All Apps")
+        case .largeApps: L("Large Apps")
+        case .unusedApps: L("Not Used for a Long Time")
+        case .leftovers: L("Leftovers")
+        case .history: L("History")
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .allApps: "square.grid.2x2"
+        case .largeApps: "chart.bar"
+        case .unusedApps: "clock"
+        case .leftovers: "square.3.layers.3d"
+        case .history: "clock.arrow.circlepath"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .allApps: Theme.accent
+        case .largeApps: Theme.large
+        case .unusedApps: Theme.unused
+        case .leftovers: Theme.leftovers
+        case .history: Theme.history
+        }
+    }
+
+    var listsApps: Bool {
+        self == .allApps || self == .largeApps || self == .unusedApps
+    }
+}
+
+/// A message for the user when something did not go as asked.
+struct Notice: Identifiable {
+    let id = UUID()
+    var title: String
+    var message: String
+}
+
+/// One app opened to look at its parts.
+@Observable
+final class DetailModel: Identifiable {
+    let app: InstalledApp
+    var items: [RelatedItem] = []
+    var selection: Set<URL> = []
+    /// Why nothing of this app can be removed, or nil when it can.
+    var protection: Protection?
+    /// Whether the app's files in the Library are offered, and if not, why.
+    var offer = SafetyPolicy.LibraryOffer.offered
+    var isLoading = true
+
+    init(app: InstalledApp) {
+        self.app = app
+    }
+
+    var selectedItems: [RelatedItem] { items.filter { selection.contains($0.url) } }
+    var selectedSize: Int64 { selectedItems.reduce(0) { $0 + $1.size } }
+    var totalSize: Int64 { items.reduce(0) { $0 + $1.size } }
+}
+
+/// What the success screen shows after a removal.
+struct RemovalSummary: Identifiable {
+    let id = UUID()
+    /// The app that was removed, or nil when leftovers were.
+    var appName: String?
+    var records: [RemovalRecord]
+    var diskFree: Int64?
+
+    var freed: Int64 { records.reduce(0) { $0 + $1.size } }
+    var parts: Int { records.reduce(0) { $0 + $1.items.count } }
+}
+
+/// A removal waiting for the user's yes.
+struct PendingRemoval: Identifiable {
+    enum Target {
+        case app(DetailModel)
+        case leftovers([LeftoverGroup])
+        /// What Undo put back, to be moved again.
+        case redo(RedoRequest)
+    }
+
+    let id = UUID()
+    var target: Target
+    var title: String
+    var message: String
+}
+
+/// A removal that was put back with Undo and can be done again with Redo.
+struct RedoRequest {
+    var name: String?
+    var bundleID: String?
+    var items: [RelatedItem]
+    /// A removal of leftovers stays one when it is done again: it is never turned into the
+    /// removal of an app that happens to be installed by now.
+    var isLeftovers: Bool
+    /// What the record of the removal knew of the app's Library items, to record it again.
+    var attached: [AttachedName]
+}
+
+enum AppInfo {
+    static let bundleID = "io.github.sherinbloemendaal.winnow"
+    static let repository = URL(string: "https://github.com/SherinBloemendaal/winnow")!
+
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        guard let short = info?["CFBundleShortVersionString"] as? String else { return L("Development build") }
+        guard let build = info?["CFBundleVersion"] as? String, build != short else { return short }
+        return "\(short) (\(build))"
+    }
+}
+
+/// Everything the app reads from or writes to outside itself. The app runs on `live`; tests
+/// pass temporary folders, a fake trash and fake answers, so they never touch the real Mac.
+struct AppEnvironment {
+    var roots: ScanRoots
+    var historyFile: URL
+    var storage: any SettingsStorage
+    var trash: any Trashing
+    /// Every app with this identifier anywhere on this Mac; nil when that cannot be told.
+    var installedCopies: @Sendable (String) -> [URL]?
+    var running: () -> RunningSnapshot
+    var lastUsed: @Sendable (URL) -> Date?
+    var volume: @Sendable (URL) throws -> DiskSpace.VolumeFacts
+    /// The time. Tests pass their own to let history records expire.
+    var now: () -> Date = { .now }
+    var selfBundleID: String
+    var selfURL: URL?
+
+    static var live: AppEnvironment {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let userLibrary = home.appending(path: "Library")
+        let macLibrary = URL(filePath: "/Library")
+        // Places where things that are no apps keep a bundle or a tool with an identifier.
+        // System extensions sit one folder deeper; the reader looks there by itself.
+        let bundlePlaces = [
+            "PreferencePanes", "Internet Plug-Ins", "QuickLook", "Services", "Input Methods", "Screen Savers",
+            "Frameworks", "Extensions", "PrivilegedHelperTools", "SystemExtensions", "DriverExtensions",
+            "CoreMediaIO/Plug-Ins/DAL", "Audio/Plug-Ins/Components", "Audio/Plug-Ins/VST", "Audio/Plug-Ins/VST3",
+            "Audio/Plug-Ins/HAL", "Audio/Plug-Ins/CLAP", "Audio/MIDI Drivers", "Spotlight",
+            "Security/SecurityAgentPlugins", "Printers", "ColorPickers", "Mail/Bundles",
+        ]
+        return AppEnvironment(
+            roots: ScanRoots(
+                home: home,
+                applicationFolders: [URL(filePath: "/Applications"), home.appending(path: "Applications")],
+                systemFolders: [URL(filePath: "/System")],
+                serviceFolders: [
+                    userLibrary.appending(path: "LaunchAgents"),
+                    macLibrary.appending(path: "LaunchAgents"),
+                    macLibrary.appending(path: "LaunchDaemons"),
+                ],
+                bundleFolders: bundlePlaces.flatMap { [userLibrary.appending(path: $0), macLibrary.appending(path: $0)] }
+            ),
+            historyFile: URL.applicationSupportDirectory.appending(path: "Winnow/history.json"),
+            storage: UserDefaults.standard,
+            trash: SystemTrash(),
+            installedCopies: AppEnvironment.launchServicesCopies,
+            running: {
+                let running = NSWorkspace.shared.runningApplications
+                return RunningSnapshot(
+                    bundleIDs: running.compactMap(\.bundleIdentifier),
+                    bundleURLs: running.compactMap(\.bundleURL),
+                    // Also what launchd started without it being an app: agents and helpers.
+                    executablePaths: ProcessPaths.all()
+                )
+            },
+            lastUsed: AppScanner.spotlightLastUsed,
+            volume: DiskSpace.systemVolume,
+            selfBundleID: Bundle.main.bundleIdentifier ?? AppInfo.bundleID,
+            selfURL: Bundle.main.bundleURL.pathExtension == "app" ? Bundle.main.bundleURL : nil
+        )
+    }
+}
+
+extension AppEnvironment {
+    /// Launch Services knows every app on this Mac, wherever it is.
+    static let launchServicesCopies: @Sendable (String) -> [URL]? = { id in
+        var error: Unmanaged<CFError>?
+        let found = LSCopyApplicationURLsForBundleIdentifier(id as CFString, &error)?.takeRetainedValue() as? [URL]
+        let failure = error?.takeRetainedValue()
+        return launchServicesAnswer(
+            found: found,
+            errorDomain: failure.map { CFErrorGetDomain($0) as String },
+            errorCode: failure.map { Int(CFErrorGetCode($0)) }
+        )
+    }
+
+    /// What an answer of Launch Services means. A list is the apps. Nothing with the error
+    /// "application not found" means there is none. Anything else (another error, or nothing
+    /// without an error) is no answer: nil, and whoever asked takes the careful side.
+    nonisolated static func launchServicesAnswer(found: [URL]?, errorDomain: String?, errorCode: Int?) -> [URL]? {
+        if let found { return found }
+        guard errorDomain == NSOSStatusErrorDomain, errorCode == Int(kLSApplicationNotFoundErr) else { return nil }
+        return []
+    }
+}
+
+@Observable
+final class AppModel {
+    let settings: AppSettings
+    let roots: ScanRoots
+    @ObservationIgnored private let environment: AppEnvironment
+    @ObservationIgnored private let historyStore: HistoryStore
+
+    var screen: Screen
+    var detail: DetailModel?
+    var removed: RemovalSummary?
+
+    private(set) var apps: [InstalledApp] = []
+    /// Folders named like an app that cannot be read as one. Never listed, never removable,
+    /// but counted as installed when leftovers are looked for.
+    private(set) var unreadableApps: [UnreadableApp] = []
+    private(set) var isScanning = false
+    private(set) var hasScanned = false
+    var sort = AppSort.size
+    var search = ""
+    /// Counts up each time Find is chosen, so the list puts the cursor in the search field.
+    var searchRequests = 0
+
+    private(set) var leftovers: [LeftoverGroup] = []
+    private(set) var isScanningLeftovers = false
+    /// The checked groups, by `LeftoverGroup.id`. Nothing is ever checked for the user.
+    var leftoverSelection: Set<String> = []
+
+    private(set) var history: [RemovalRecord] = []
+    /// True when the history file is damaged and could not be moved aside. Nothing is saved
+    /// over it then.
+    private(set) var historyIsLocked = false
+    /// The removals that still have items in the Trash.
+    private(set) var restorable: Set<UUID> = []
+    private(set) var redo: RedoRequest?
+    /// The removals made since the app started, oldest first. Undo only reaches these.
+    private var sessionRemovals: [UUID] = []
+    /// Which of those were removals of leftovers.
+    private var sessionLeftoverRemovals: Set<UUID> = []
+
+    private(set) var disk: DiskSpace?
+    private(set) var isWorking = false
+    /// Whether the main window has the keyboard. The menu items that change files only work
+    /// then, so a shortcut typed in Settings never removes anything.
+    var isMainWindowKey = false
+    var notice: Notice?
+    var pending: PendingRemoval?
+
+    @ObservationIgnored private var scanGeneration = 0
+    @ObservationIgnored private var hasStarted = false
+    /// An app opened before the first scan was done; its parts are read once the scan is.
+    @ObservationIgnored private var waitingToOpen: InstalledApp?
+    @ObservationIgnored private var idleActions: [() -> Void] = []
+
+    init(environment: AppEnvironment = .live) {
+        self.environment = environment
+        settings = AppSettings(storage: environment.storage)
+        roots = environment.roots
+        historyStore = HistoryStore(file: environment.historyFile)
+        screen = settings.startScreen
+    }
+
+    // MARK: - What the lists show
+
+    /// Whether the detail of an app or the success screen covers the lists.
+    var isFocused: Bool { detail != nil || removed != nil }
+
+    /// The apps the lists may show. Apps that belong to macOS are never in it; other Apple
+    /// apps only when the user asked for them.
+    var listedApps: [InstalledApp] {
+        apps.filter { app in
+            if partsOfMacOS.contains(app.url) { return false }
+            return settings.showAppleApps || !app.isApple
+        }
+    }
+
+    /// Worked out once per scan: the check looks at the disk.
+    private var partsOfMacOS: Set<URL> = []
+
+    func apps(in screen: Screen) -> [InstalledApp] {
+        switch screen {
+        case .largeApps:
+            listedApps.filter { AppFilter.isLarge($0, thresholdBytes: Int64(settings.largeThreshold.rawValue)) }
+        case .unusedApps:
+            listedApps.filter { AppFilter.isLongUnused($0, months: settings.unusedPeriod.rawValue) }
+        default:
+            listedApps
+        }
+    }
+
+    /// The apps of the current screen that match the search, in the chosen order.
+    var visibleApps: [InstalledApp] {
+        sort.sorted(apps(in: screen).filter { AppFilter.matches($0, search: search) })
+    }
+
+    func badge(for screen: Screen) -> Int {
+        switch screen {
+        case .allApps, .largeApps, .unusedApps: apps(in: screen).count
+        case .leftovers: leftovers.count
+        case .history: 0
+        }
+    }
+
+    var appsSize: Int64 { apps.reduce(0) { $0 + ($1.size ?? 0) } }
+
+    var selectedLeftovers: [LeftoverGroup] { leftovers.filter { leftoverSelection.contains($0.id) } }
+
+    // MARK: - Navigation
+
+    func show(_ screen: Screen) {
+        detail = nil
+        removed = nil
+        self.screen = screen
+    }
+
+    func closeDetail() {
+        detail = nil
+    }
+
+    func finishRemoved() {
+        removed = nil
+    }
+
+    func find() {
+        if !screen.listsApps || isFocused { show(.allApps) }
+        searchRequests += 1
+    }
+
+    // MARK: - Reading
+
+    /// Called when the window opens.
+    func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        loadHistory()
+        refresh()
+    }
+
+    /// Reads the apps, the disk and the leftovers again, then measures the apps.
+    @discardableResult
+    func refresh() -> Task<Void, Never> {
+        Task { await reload() }
+    }
+
+    func reload() async {
+        scanGeneration += 1
+        let generation = scanGeneration
+        isScanning = true
+        refreshDisk()
+        guard let found = await rescanApps(generation: generation) else { return }
+        isScanning = false
+        hasScanned = true
+        if let app = waitingToOpen {
+            waitingToOpen = nil
+            await showDetail(of: app)
+        }
+        await scanLeftovers(generation: generation)
+        Task { await measureSizes(of: found, generation: generation) }
+    }
+
+    /// Reads the apps and the folders that only look like apps from disk. Nil when a newer
+    /// scan started meanwhile.
+    private func rescanApps(generation: Int) async -> [InstalledApp]? {
+        let scanner = AppScanner(roots: roots, lastUsed: environment.lastUsed)
+        var (found, unreadable) = await Task.detached { (scanner.scan(), scanner.unreadableApps()) }.value
+        guard generation == scanGeneration else { return nil }
+        unreadableApps = unreadable
+        // Sizes that were measured before stay until the new measurement comes in.
+        let known = Dictionary(apps.map { ($0.url, $0.size) }, uniquingKeysWith: { first, _ in first })
+        for index in found.indices {
+            found[index].size = known[found[index].url] ?? nil
+        }
+        // Without an answer about what macOS itself carries, nothing is taken off the list
+        // here; such an app shows as not removable when it is opened.
+        let policy = SafetyPolicy(roots: roots, context: SafetyContext(installedCopies: environment.installedCopies))
+        partsOfMacOS = Set(found.filter { app in
+            let protection = policy.protection(of: app)
+            return protection == .systemLocation || protection == .appleProtected
+        }.map(\.url))
+        apps = found
+        return found
+    }
+
+    private func measureSizes(of found: [InstalledApp], generation: Int) async {
+        for app in found {
+            let size = await Task.detached { DiskUsage.measure(app.url).bytes }.value
+            guard generation == scanGeneration else { return }
+            if let index = apps.firstIndex(where: { $0.url == app.url }) {
+                apps[index].size = size
+            }
+        }
+    }
+
+    private func scanLeftovers(generation: Int) async {
+        isScanningLeftovers = true
+        let finder = LeftoverFinder(roots: roots)
+        let context = safetyContext()
+        let groups = await Task.detached { finder.groups(context: context) }.value
+        guard generation == scanGeneration else { return }
+        // The history may have been cleared or shortened while the scan ran: only groups of
+        // apps it still has are listed.
+        let remembered = rememberedApps
+        leftovers = groups.filter { remembered.contains($0.id) }
+        // Every group starts unchecked: the user may have kept that part on purpose. Only
+        // choices the user made stay.
+        leftoverSelection.formIntersection(groups.map(\.id))
+        isScanningLeftovers = false
+    }
+
+    private func refreshDisk() {
+        do {
+            disk = try DiskSpace.read(at: roots.home, using: environment.volume)
+        } catch {
+            disk = nil
+            notice = Notice(title: L("The disk could not be read"), message: error.localizedDescription)
+        }
+    }
+
+    /// Reads the history file. A damaged file is never overwritten: the store moves it aside
+    /// first, and when even that fails the history is locked for this session.
+    func loadHistory() {
+        do {
+            let load = try historyStore.load()
+            history = HistoryStore.pruned(load.records, retentionDays: settings.historyRetention.days, now: environment.now())
+            if history.count != load.records.count { saveHistory() }
+            if let aside = load.movedAside {
+                notice = Notice(
+                    title: L("The history was damaged"),
+                    message: L("Winnow kept what it could still read and moved the damaged file to \(Format.path(aside)). Nothing was deleted.")
+                )
+            }
+        } catch {
+            historyIsLocked = true
+            notice = Notice(
+                title: L("The history could not be read"),
+                message: L("\(Format.path(error.file)) is damaged and could not be moved aside (\(error.reason)). Winnow leaves the file as it is and does not save removals until this is solved.")
+            )
+        }
+        refreshRestorable()
+    }
+
+    /// The app came to the front: apps are installed and removed and the Trash is emptied
+    /// while it was not, so everything is read again. Not while a removal runs; that ends
+    /// with a fresh read of its own.
+    @discardableResult
+    func becameActive() -> Task<Void, Never>? {
+        refreshRestorable()
+        guard hasScanned, !isWorking else { return nil }
+        return refresh()
+    }
+
+    /// Looks again which removals are still in the Trash. The Trash changes outside the app.
+    func refreshRestorable() {
+        restorable = Set(history.filter { !$0.itemsInTrash.isEmpty }.map(\.id))
+    }
+
+    private func saveHistory() {
+        history = HistoryStore.pruned(history.sorted { $0.date > $1.date }, retentionDays: settings.historyRetention.days, now: environment.now())
+        refreshRestorable()
+        // Leftovers are only listed for apps the history still has. A record that was cleared
+        // or expired takes its leftovers off the list at once.
+        let remembered = rememberedApps
+        leftovers.removeAll { !remembered.contains($0.id) }
+        leftoverSelection.formIntersection(leftovers.map(\.id))
+        guard !historyIsLocked else { return }
+        do {
+            try historyStore.save(history)
+        } catch {
+            notice = Notice(title: L("The history could not be saved"), message: error.localizedDescription)
+        }
+    }
+
+    /// Whether the history may be cleared or shortened now. Not while a removal or a put back
+    /// runs: that work writes the history itself and would bring back what was just cleared.
+    var canChangeHistory: Bool { !isWorking }
+
+    /// The history as far as the retention setting keeps it at this moment. A record expires
+    /// by the clock, also while the app stays open.
+    private var currentHistory: [RemovalRecord] {
+        HistoryStore.pruned(history, retentionDays: settings.historyRetention.days, now: environment.now())
+    }
+
+    /// The lowercased identifiers of the apps the history still shows as removed with Winnow.
+    private var rememberedApps: Set<String> {
+        Set(HistoryStore.removedApps(in: currentHistory).map { $0.bundleID.lowercased() })
+    }
+
+    /// Applies a new retention from Settings. While work runs nothing happens here; the
+    /// history is saved with the retention of that moment when the work ends.
+    func applyRetention() {
+        guard canChangeHistory else { return }
+        saveHistory()
+    }
+
+    /// Empties the list. What is in the Trash stays there.
+    func clearHistory() {
+        guard canChangeHistory else { return }
+        history = []
+        sessionRemovals = []
+        sessionLeftoverRemovals = []
+        redo = nil
+        saveHistory()
+    }
+
+    /// The facts outside the file system that the safety rules need, read now.
+    private func safetyContext(including extra: InstalledApp? = nil) -> SafetyContext {
+        var known = apps
+        if let extra, !known.contains(where: { $0.url == extra.url }) { known.append(extra) }
+        return SafetyContext(
+            apps: known,
+            unreadableApps: unreadableApps,
+            running: environment.running(),
+            protectedURLs: settings.protectedApps.map(\.url),
+            protectedBundleIDs: settings.protectedApps.compactMap(\.bundleID),
+            selfBundleID: environment.selfBundleID,
+            selfURL: environment.selfURL,
+            removedApps: HistoryStore.removedApps(in: currentHistory),
+            installedCopies: environment.installedCopies
+        )
+    }
+
+    // MARK: - Opening an app
+
+    /// Dropped files: the first app among them opens.
+    @discardableResult
+    func open(_ urls: [URL]) -> Bool {
+        let scanner = AppScanner(roots: roots, lastUsed: environment.lastUsed)
+        guard let app = urls.lazy.compactMap({ scanner.app(at: $0) }).first else {
+            notice = Notice(title: L("That is not an app"), message: L("Drop an app from Finder to see its parts."))
+            return false
+        }
+        open(app)
+        return true
+    }
+
+    func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.title = L("Choose App")
+        panel.prompt = L("Choose")
+        panel.allowedContentTypes = [.applicationBundle]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = false
+        panel.directoryURL = roots.applicationFolders.first
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        open([url])
+    }
+
+    /// Opens an app's parts. Before the first scan is done the app waits: which files are
+    /// its own can only be told once every installed app is known.
+    func open(_ app: InstalledApp) {
+        guard hasScanned else {
+            waitingToOpen = app
+            return
+        }
+        Task { await showDetail(of: app) }
+    }
+
+    func showDetail(of opened: InstalledApp) async {
+        // The size measured for the list is reused until the parts are read.
+        var known = opened
+        if known.size == nil { known.size = apps.first { $0.url == opened.url }?.size }
+        let app = known
+        let model = DetailModel(app: app)
+        let context = safetyContext(including: app)
+        let policy = SafetyPolicy(roots: roots, context: context)
+        model.protection = policy.protection(of: app)
+        model.offer = policy.libraryOffer(for: app)
+        removed = nil
+        detail = model
+        let finder = RelatedItemFinder(roots: roots)
+        let checked = settings.checkedKinds
+        let items = await Task.detached { finder.items(for: app, context: context) }.value
+        model.items = items
+        model.selection = model.protection == nil
+            ? Set(items.filter { checked.contains($0.kind) }.map(\.url))
+            : []
+        model.isLoading = false
+    }
+
+    // MARK: - What the menus and buttons act on
+
+    var canShowInFinder: Bool {
+        if removed != nil { return false }
+        if detail != nil { return true }
+        return screen == .leftovers && !selectedLeftovers.isEmpty
+    }
+
+    func showInFinder() {
+        if let detail {
+            Reveal.inFinder([detail.app.url])
+        } else if screen == .leftovers {
+            Reveal.inFinder(selectedLeftovers.flatMap { $0.items.map(\.url) })
+        }
+    }
+
+    var canSelect: Bool {
+        if removed != nil { return false }
+        if let detail { return detail.protection == nil && !detail.items.isEmpty }
+        return screen == .leftovers && !leftovers.isEmpty
+    }
+
+    func selectAll() {
+        if let detail {
+            guard detail.protection == nil else { return }
+            detail.selection = Set(detail.items.map(\.url))
+        } else if screen == .leftovers {
+            leftoverSelection = Set(leftovers.map(\.id))
+        }
+    }
+
+    func deselectAll() {
+        if let detail {
+            detail.selection = []
+        } else if screen == .leftovers {
+            leftoverSelection = []
+        }
+    }
+
+    var canMoveToTrash: Bool {
+        if removed != nil || isWorking { return false }
+        if let detail { return detail.protection == nil && !detail.selection.isEmpty }
+        return screen == .leftovers && !selectedLeftovers.isEmpty
+    }
+
+    // MARK: - The menu bar
+
+    /// The menu items that change files or the selection only work while the main window has
+    /// the keyboard. The check is here, in what the menu calls, and not only in whether an
+    /// item is greyed out: a shortcut can arrive before the menu has caught up.
+    var menuCanMoveToTrash: Bool { isMainWindowKey && canMoveToTrash }
+    var menuCanUndo: Bool { isMainWindowKey && canUndo }
+    var menuCanRedo: Bool { isMainWindowKey && canRedo }
+    var menuCanSelect: Bool { isMainWindowKey && canSelect }
+
+    @discardableResult
+    func menuMoveToTrash() -> Task<Void, Never>? {
+        isMainWindowKey ? moveToTrash() : nil
+    }
+
+    @discardableResult
+    func menuUndo() -> Task<Void, Never>? {
+        isMainWindowKey ? undo() : nil
+    }
+
+    @discardableResult
+    func menuRedo() -> Task<Void, Never>? {
+        isMainWindowKey ? redoRemoval() : nil
+    }
+
+    func menuSelectAll() {
+        if isMainWindowKey { selectAll() }
+    }
+
+    func menuDeselectAll() {
+        if isMainWindowKey { deselectAll() }
+    }
+
+    // MARK: - Removing
+
+    /// The Move to Trash button and menu item.
+    @discardableResult
+    func moveToTrash() -> Task<Void, Never>? {
+        guard canMoveToTrash else { return nil }
+        if let detail {
+            return submit(.app(detail), name: detail.app.name, count: detail.selection.count, size: detail.selectedSize)
+        }
+        let groups = selectedLeftovers
+        return submit(
+            .leftovers(groups),
+            name: nil,
+            count: groups.reduce(0) { $0 + $1.items.count },
+            size: groups.reduce(0) { $0 + $1.size }
+        )
+    }
+
+    /// The one way into a removal, for the button, the menu item and Redo alike: asks first
+    /// when the user wants that, and always when the history cannot be saved, because the
+    /// removal will then not be in History later.
+    private func submit(_ target: PendingRemoval.Target, name: String?, count: Int, size: Int64) -> Task<Void, Never>? {
+        let facts = L("\(Format.parts(count)), \(Format.bytes(size)). You can put everything back from History or from the Trash.")
+        let unrecorded = L("\(Format.parts(count)), \(Format.bytes(size)). The history cannot be saved right now, so this removal will not be recorded. After you quit Winnow you can only put it back from the Trash yourself.")
+        let request = PendingRemoval(
+            target: target,
+            title: name.map { L("Move \($0) to the Trash?") } ?? L("Move these leftovers to the Trash?"),
+            message: historyIsLocked ? unrecorded : facts
+        )
+        guard !settings.confirmBeforeRemoving, !historyIsLocked else {
+            pending = request
+            return nil
+        }
+        return remove(request)
+    }
+
+    /// Carries out a removal the user agreed to.
+    @discardableResult
+    func remove(_ request: PendingRemoval) -> Task<Void, Never> {
+        pending = nil
+        return Task { await perform(request) }
+    }
+
+    /// One call of the removal engine.
+    private struct Job: Sendable {
+        var items: [RelatedItem]
+        var app: InstalledApp?
+        var name: String?
+        var bundleID: String?
+        var attached: [AttachedName] = []
+    }
+
+    private func perform(_ request: PendingRemoval) async {
+        guard !isWorking else { return }
+        isWorking = true
+        // Leftovers are judged by what is installed now, not by the list of apps as it was
+        // when the leftovers were found: an app may have come back since.
+        var removesLeftovers = false
+        switch request.target {
+        case .app: break
+        case .leftovers: removesLeftovers = true
+        case .redo(let redo): removesLeftovers = redo.isLeftovers
+        }
+        if removesLeftovers {
+            scanGeneration += 1
+            _ = await rescanApps(generation: scanGeneration)
+        }
+        let jobs: [Job]
+        let context: SafetyContext
+        let appName: String?
+        switch request.target {
+        case .app(let model):
+            let app = model.app
+            // Every Library item found for the app goes into the record, also what stays:
+            // that is how a part the user kept is recognised as a leftover later.
+            let attached = model.items.filter { $0.kind != .app }.map { AttachedName(kind: $0.kind, name: $0.url.lastPathComponent) }
+            jobs = [Job(items: model.selectedItems, app: app, name: app.name, bundleID: app.bundleID, attached: attached)]
+            context = safetyContext(including: app)
+            appName = app.name
+        case .leftovers(let groups):
+            jobs = groups.map { Job(items: $0.items, app: nil, name: $0.name, bundleID: $0.ownerID) }
+            context = safetyContext()
+            appName = nil
+        case .redo(let redo):
+            var app: InstalledApp?
+            if !redo.isLeftovers {
+                let scanner = AppScanner(roots: roots, lastUsed: environment.lastUsed)
+                let bundle = redo.items.first { $0.kind == .app }.flatMap { scanner.app(at: $0.url) }
+                app = bundle ?? apps.first { $0.bundleID != nil && $0.bundleID?.lowercased() == redo.bundleID?.lowercased() }
+            }
+            jobs = [Job(items: redo.items, app: app, name: redo.name, bundleID: redo.bundleID, attached: redo.attached)]
+            context = safetyContext(including: app)
+            appName = redo.isLeftovers ? nil : redo.name
+        }
+        let isLeftovers = jobs.contains { $0.app == nil }
+
+        let engine = RemovalEngine(roots: roots, trash: environment.trash)
+        // The history file is written after every item that moves, so a quit or crash halfway
+        // still leaves a record to put things back with. A write that fails here shows up
+        // when the whole history is saved below.
+        let journal = historyIsLocked ? nil : historyStore
+        let earlier = history
+        let roots = roots
+        let outcomes = await Task.detached {
+            // Leftovers: what is still alive on this Mac is read once for all groups.
+            let context = isLeftovers ? context.withLivingOwners(roots: roots) : context
+            var finished: [RemovalRecord] = []
+            var outcomes: [RemovalOutcome] = []
+            for job in jobs {
+                let outcome = engine.remove(job.items, of: job.app, name: job.name, bundleID: job.bundleID, context: context, attached: job.attached) { partial in
+                    try? journal?.save([partial] + finished + earlier)
+                }
+                if let record = outcome.record { finished.insert(record, at: 0) }
+                outcomes.append(outcome)
+            }
+            return outcomes
+        }.value
+
+        redo = nil
+        let records = outcomes.compactMap(\.record)
+        history.insert(contentsOf: records, at: 0)
+        sessionRemovals.append(contentsOf: records.map(\.id))
+        if isLeftovers { sessionLeftoverRemovals.formUnion(records.map(\.id)) }
+        saveHistory()
+        report(outcomes.flatMap(\.failures))
+        if !records.isEmpty {
+            leftoverSelection.subtract(records.compactMap { $0.bundleID?.lowercased() })
+            refreshDisk()
+            detail = nil
+            removed = RemovalSummary(appName: appName, records: records, diskFree: disk?.available)
+        }
+        finishWork()
+        // After a try at leftovers the lists are read again even when nothing moved: the
+        // refusal means they were out of date.
+        if !records.isEmpty || removesLeftovers { await reload() }
+    }
+
+    private func finishWork() {
+        isWorking = false
+        let actions = idleActions
+        idleActions = []
+        actions.forEach { $0() }
+    }
+
+    /// For quitting: true when nothing is being moved right now. Otherwise false, and
+    /// `action` runs as soon as the work is done, so the app never quits halfway a removal.
+    func whenIdle(_ action: @escaping () -> Void) -> Bool {
+        guard isWorking else { return true }
+        idleActions.append(action)
+        return false
+    }
+
+    private func report(_ failures: [RemovalFailure]) {
+        guard !failures.isEmpty else { return }
+        let lines = failures.prefix(8).map { failure in
+            "\(Format.path(failure.item.url)): \(Self.explain(failure.reason))"
+        }
+        let more = failures.count > 8 ? ["\n" + L("And \(Format.count(failures.count - 8)) more.")] : []
+        notice = Notice(
+            title: failures.count == 1 ? L("1 part was not moved") : L("\(Format.count(failures.count)) parts were not moved"),
+            message: (lines + more).joined(separator: "\n")
+        )
+    }
+
+    private static func explain(_ reason: RemovalFailure.Reason) -> String {
+        switch reason {
+        case .trashFailed(let message): message
+        case .skipped: L("Left alone, because the app itself could not be moved.")
+        case .refused(.appIsProtected): L("The app is protected or open.")
+        case .refused(.outsideAllowedLocations): L("Not in a place Winnow may remove from.")
+        case .refused(.symbolicLink): L("A link to somewhere else, which Winnow never follows.")
+        case .refused(.missing): L("No longer there.")
+        case .refused(.notOwnedByApp): L("Not clearly part of this app.")
+        case .refused(.ownedByAnotherApp): L("Belongs to something that is still on this Mac.")
+        }
+    }
+
+    // MARK: - Putting back
+
+    func canPutBack(_ record: RemovalRecord) -> Bool {
+        !isWorking && restorable.contains(record.id)
+    }
+
+    /// The Put Back buttons: moves the removals out of the Trash to where they were.
+    @discardableResult
+    func putBack(_ records: [RemovalRecord], keepForRedo: Bool = false) -> Task<Void, Never>? {
+        guard !isWorking, !records.isEmpty else { return nil }
+        return Task { await restore(records, keepForRedo: keepForRedo) }
+    }
+
+    private func restore(_ records: [RemovalRecord], keepForRedo: Bool) async {
+        guard !isWorking else { return }
+        isWorking = true
+        let engine = RemovalEngine(roots: roots, trash: environment.trash)
+        let outcomes = await Task.detached { records.map { engine.putBack($0) } }.value
+        for (record, outcome) in zip(records, outcomes) {
+            history.removeAll { $0.id == record.id }
+            if let remaining = outcome.remaining {
+                history.append(remaining)
+            } else {
+                sessionRemovals.removeAll { $0 == record.id }
+            }
+        }
+        saveHistory()
+        let failures = outcomes.flatMap(\.failures)
+        if !failures.isEmpty {
+            let lines = failures.prefix(8).map { failure in
+                "\(Format.path(failure.item.original)): \(Self.explain(failure.reason))"
+            }
+            notice = Notice(
+                title: failures.count == 1 ? L("1 part was not put back") : L("\(Format.count(failures.count)) parts were not put back"),
+                message: lines.joined(separator: "\n")
+            )
+        }
+        if keepForRedo, let record = records.first, let outcome = outcomes.first, !outcome.restored.isEmpty {
+            redo = RedoRequest(
+                name: record.name,
+                bundleID: record.bundleID,
+                items: outcome.restored.map { RelatedItem(url: $0.original, kind: $0.kind, size: $0.size) },
+                isLeftovers: sessionLeftoverRemovals.contains(record.id),
+                attached: record.attached
+            )
+        } else {
+            redo = nil
+        }
+        removed = nil
+        finishWork()
+        await reload()
+    }
+
+    private static func explain(_ reason: PutBackFailure.Reason) -> String {
+        switch reason {
+        case .noLongerInTrash: L("No longer in the Trash.")
+        case .notInTrash: L("The place Winnow recorded for it is not in the Trash, so it was left alone.")
+        case .notTheSameItem: L("Another item is in its place in the Trash now, so it was left alone.")
+        case .originalPlaceNotAllowed: L("The place it came from is not one Winnow puts things back to, so it was left alone.")
+        case .originalPlaceTaken: L("Something else is in its place now. It is still in the Trash.")
+        case .moveFailed(let message): message
+        }
+    }
+
+    /// The newest removal of this session that is still in the Trash. Removals from before
+    /// the app started are in History, where each has its own Put Back; Undo never reaches
+    /// back to them.
+    private var lastUndoable: RemovalRecord? {
+        for id in sessionRemovals.reversed() where restorable.contains(id) {
+            if let record = history.first(where: { $0.id == id }) { return record }
+        }
+        return nil
+    }
+
+    var canUndo: Bool { !isWorking && lastUndoable != nil }
+    var canRedo: Bool { !isWorking && redo != nil }
+
+    /// Edit > Undo: puts the last removal of this session back.
+    @discardableResult
+    func undo() -> Task<Void, Never>? {
+        guard let record = lastUndoable else { return nil }
+        return putBack([record], keepForRedo: true)
+    }
+
+    /// Edit > Redo: moves what Undo put back to the Trash again, the same way the button
+    /// does, with the same question first when that is on and the same checks.
+    @discardableResult
+    func redoRemoval() -> Task<Void, Never>? {
+        guard let redo, !isWorking else { return nil }
+        return submit(
+            .redo(redo),
+            name: redo.isLeftovers ? nil : redo.name,
+            count: redo.items.count,
+            size: redo.items.reduce(0) { $0 + $1.size }
+        )
+    }
+}

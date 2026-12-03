@@ -1,0 +1,175 @@
+name: Release
+
+# A tag v1.2.3 tests Winnow, builds it for Apple Silicon and Intel in one app, and publishes a GitHub release
+# with Winnow-1.2.3.dmg, Winnow.zip (the app on its own, which install.sh downloads), SHA256SUMS and appcast.xml:
+# the signed update feed the installed apps read. The feed points at the DMG.
+#
+# Repository secret: SPARKLE_PRIVATE_KEY (EdDSA). The key itself lives in 1Password and is never rotated:
+# installed apps trust only this key. Its public half is SUPublicEDKey in Resources/Info.plist.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          # The whole history and its tags, for the notes of a release without a notes file.
+          fetch-depth: 0
+
+      - name: Version
+        id: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          version="${REF_NAME#v}"
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "The tag ${REF_NAME} is not v<major>.<minor>.<patch>[-<pre>]." >&2
+            exit 1
+          fi
+          # v1.2.3-alpha.1, -beta.1 and -rc.1 are prereleases, and so is any other suffix.
+          prerelease=false
+          [[ "${version}" == *-* ]] && prerelease=true
+          # Before the build, not after it: without the key there is nothing to publish.
+          [ -n "${SPARKLE_PRIVATE_KEY}" ] || { echo "The secret SPARKLE_PRIVATE_KEY is not set." >&2; exit 1; }
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "prerelease=${prerelease}" >> "${GITHUB_OUTPUT}"
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Test
+        run: swift test
+
+      - name: Build app (Apple Silicon and Intel)
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          UNIVERSAL: "1"
+          RELEASE: "1"
+        run: |
+          set -euo pipefail
+          ./build-app.sh
+          app="build/Winnow.app"
+          archs="$(lipo -archs "${app}/Contents/MacOS/Winnow")"
+          echo "Winnow: ${archs}"
+          for arch in arm64 x86_64; do
+            case " ${archs} " in
+              *" ${arch} "*) ;;
+              *) echo "${app} has no ${arch} slice" >&2; exit 1 ;;
+            esac
+          done
+          # Sparkle updates the app: a bundle without it could never be updated.
+          test -x "${app}/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" || { echo "No Sparkle.framework in ${app}" >&2; exit 1; }
+          built="$(plutil -extract CFBundleShortVersionString raw "${app}/Contents/Info.plist")"
+          [ "${built}" = "${VERSION}" ] || { echo "${app} is version ${built}, not ${VERSION}" >&2; exit 1; }
+
+      - name: Build DMG
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: scripts/make-dmg.sh
+
+      # The notes are what the user reads on the release page and in the app's update window. A release that
+      # has its own text (release-notes/<tag>.md) shows that; any other lists its commits, without the
+      # merges and the release commit, which say nothing about what changed.
+      - name: Release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ -f "release-notes/${TAG}.md" ]; then
+            cp "release-notes/${TAG}.md" build/notes.md
+          else
+            echo "release-notes/${TAG}.md is missing: the notes list the commits instead." >&2
+            previous="$(git describe --tags --abbrev=0 --match 'v*' "${TAG}^" 2>/dev/null || true)"
+            commits="$(git log --no-merges --format='- %s' "${previous:+${previous}..}${TAG}" | grep -v '^- chore(release)' || true)"
+            [ -n "${commits}" ] || commits="- Small improvements."
+            printf '## New\n\n%s\n' "${commits}" > build/notes.md
+          fi
+          cat build/notes.md
+          gh api markdown -f text="$(cat build/notes.md)" -f mode=gfm -f context="${GITHUB_REPOSITORY}" > build/notes.html
+          test -s build/notes.html
+
+      # The app's updater only installs a DMG and a feed signed with this key, whose only copy
+      # outside CI is in 1Password. sign_update comes from the Sparkle package swift build fetched.
+      - name: Sign the DMG and write the update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          NOTES_HTML: build/notes.html
+        run: |
+          set -euo pipefail
+          scripts/make-appcast.sh
+          cat build/appcast.xml
+
+      # Winnow.zip is the app on its own, for install.sh; the updater keeps using the DMG. SHA256SUMS covers
+      # every file install.sh or a person downloads.
+      - name: Package and write SHA256SUMS
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/Winnow.app build/Winnow.zip
+          dmg="Winnow-${VERSION}.dmg"
+          expected=("${dmg}" Winnow.zip appcast.xml)
+          for name in "${expected[@]}"; do
+            if [ ! -f "build/${name}" ]; then
+              echo "missing release asset: ${name}" >&2
+              ls -la build
+              exit 1
+            fi
+            cp "build/${name}" "dist/${name}"
+          done
+          cd dist
+          shasum -a 256 "${expected[@]}" | LC_ALL=C sort -k2 > SHA256SUMS
+          cat SHA256SUMS
+
+      # A draft first, published only once every file is on it: the installed apps read the feed of the
+      # latest published release, so they never see a release that is half there.
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          expected=("Winnow-${VERSION}.dmg" Winnow.zip appcast.xml SHA256SUMS)
+          files=()
+          for name in "${expected[@]}"; do files+=("dist/${name}"); done
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            [ "$(gh release view "${TAG}" --json isDraft --jq .isDraft)" = "true" ] || { echo "${TAG} is already published." >&2; exit 1; }
+            gh release upload "${TAG}" "${files[@]}" --clobber
+          else
+            flags=(--draft --verify-tag --title "${TAG}" --notes-file build/notes.md)
+            [ "${PRERELEASE}" = "true" ] && flags+=(--prerelease)
+            gh release create "${TAG}" "${files[@]}" "${flags[@]}"
+          fi
+          uploaded="$(gh release view "${TAG}" --json assets --jq '.assets[].name')"
+          for name in "${expected[@]}"; do
+            grep -qxF "${name}" <<<"${uploaded}" || { echo "missing on the release: ${name}" >&2; exit 1; }
+          done
+          if [ "${PRERELEASE}" = "true" ]; then
+            gh release edit "${TAG}" --draft=false --prerelease --latest=false
+          else
+            gh release edit "${TAG}" --draft=false --latest
+          fi
