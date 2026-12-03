@@ -1,6 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
-  <!-- Winnowing: grain is tossed up from a shallow basket, the heavy grains fall back and the
-       chaff drifts away on the wind. Keep the apps, lose what is left over. -->
+  <!-- The W of Winnow with soap bubbles rising off it: an app is cleaned off the Mac. -->
   <defs>
     <!-- Background: the Winnow blue (#0A5FD9), lighter at the top and deeper at the bottom. -->
     <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
@@ -12,10 +11,6 @@
       <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.30"/>
       <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="basket" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#FFFFFF"/>
-      <stop offset="1" stop-color="#DCEAFF"/>
-    </linearGradient>
     <clipPath id="squircle">
       <rect x="100" y="100" width="824" height="824" rx="186"/>
     </clipPath>
@@ -41,24 +36,15 @@
     </g>
   </g>
 
-  <!-- The chaff: three gusts that carry the light bits off to the right. -->
-  <g fill="none" stroke="#FFFFFF" stroke-linecap="round" stroke-width="30">
-    <path d="M520 300 C 600 262, 668 262, 736 290" stroke-opacity="0.55"/>
-    <path d="M560 388 C 636 356, 708 358, 782 388" stroke-opacity="0.42"/>
-    <path d="M610 474 C 668 452, 726 454, 780 474" stroke-opacity="0.30"/>
-  </g>
-
   <g filter="url(#shadow)">
-    <!-- The grain that is kept: it falls back into the basket. -->
-    <g fill="#FFFFFF">
-      <circle cx="372" cy="318" r="34"/>
-      <circle cx="286" cy="420" r="38"/>
-      <circle cx="430" cy="446" r="42"/>
-      <circle cx="318" cy="530" r="30"/>
-      <circle cx="520" cy="540" r="34"/>
+    <!-- The W of Winnow. -->
+    <path d="M270 392 L366 700 L496 468 L626 700 L696 472" fill="none" stroke="#FFFFFF" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Soap bubbles rising off it: what is left is clean. -->
+    <g fill="#FFFFFF" fill-opacity="0.16" stroke="#FFFFFF" stroke-width="16">
+      <circle cx="772" cy="338" r="62"/>
+      <circle cx="856" cy="226" r="34" stroke-opacity="0.8"/>
+      <circle cx="716" cy="222" r="22" stroke-opacity="0.6"/>
     </g>
-    <!-- The basket. -->
-    <path d="M232 610 H792 a28 28 0 0 1 27 35 C 786 760, 668 820, 512 820 C 356 820, 238 760, 205 645 a28 28 0 0 1 27 -35 Z"
-          fill="url(#basket)"/>
+    <path d="M742 306 a44 44 0 0 1 34 -22" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
   </g>
 </svg>
