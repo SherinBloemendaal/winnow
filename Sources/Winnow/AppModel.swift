@@ -405,7 +405,7 @@ final class AppModel {
     /// scan started meanwhile.
     private func rescanApps(generation: Int) async -> [InstalledApp]? {
         let scanner = AppScanner(roots: roots, lastUsed: environment.lastUsed)
-        var (found, unreadable) = await Task.detached { (scanner.scan(), scanner.unreadableApps()) }.value
+        var (found, unreadable) = await FileWork.run { (scanner.scan(), scanner.unreadableApps()) }
         guard generation == scanGeneration else { return nil }
         unreadableApps = unreadable
         // Sizes that were measured before stay until the new measurement comes in.
@@ -426,7 +426,7 @@ final class AppModel {
 
     private func measureSizes(of found: [InstalledApp], generation: Int) async {
         for app in found {
-            let size = await Task.detached { DiskUsage.measure(app.url).bytes }.value
+            let size = await FileWork.run { DiskUsage.measure(app.url).bytes }
             guard generation == scanGeneration else { return }
             if let index = apps.firstIndex(where: { $0.url == app.url }) {
                 apps[index].size = size
@@ -451,7 +451,7 @@ final class AppModel {
         let offer = policy.libraryOffer(for: app)
         let finder = RelatedItemFinder(roots: roots)
         let checked = settings.checkedKinds
-        let items = await Task.detached { finder.items(for: app, context: context) }.value
+        let items = await FileWork.run { finder.items(for: app, context: context) }
         // The user may have closed the app or opened another one meanwhile. And what a
         // removal asks about or carries out never changes under it: the parts stay as they
         // were when it was asked for.
@@ -468,7 +468,7 @@ final class AppModel {
     private func scanLeftovers(generation: Int) async {
         let finder = LeftoverFinder(roots: roots)
         let context = safetyContext()
-        let groups = await Task.detached { finder.groups(context: context) }.value
+        let groups = await FileWork.run { finder.groups(context: context) }
         guard generation == scanGeneration else { return }
         // The history may have been cleared or shortened while the scan ran: only groups of
         // apps it still has are listed.
@@ -643,7 +643,7 @@ final class AppModel {
         detail = model
         let finder = RelatedItemFinder(roots: roots)
         let checked = settings.checkedKinds
-        let items = await Task.detached { finder.items(for: app, context: context) }.value
+        let items = await FileWork.run { finder.items(for: app, context: context) }
         model.items = items
         model.selection = model.protection == nil
             ? Set(items.filter { checked.contains($0.kind) }.map(\.url))
@@ -832,7 +832,7 @@ final class AppModel {
         let journal = historyIsLocked ? nil : historyStore
         let earlier = history
         let roots = roots
-        let outcomes = await Task.detached {
+        let outcomes = await FileWork.run {
             // Leftovers: what is still alive on this Mac is read once for all groups.
             let context = isLeftovers ? context.withLivingOwners(roots: roots) : context
             var finished: [RemovalRecord] = []
@@ -845,7 +845,7 @@ final class AppModel {
                 outcomes.append(outcome)
             }
             return outcomes
-        }.value
+        }
 
         redo = nil
         let records = outcomes.compactMap(\.record)
@@ -923,7 +923,7 @@ final class AppModel {
         guard !isWorking else { return }
         isWorking = true
         let engine = RemovalEngine(roots: roots, trash: environment.trash)
-        let outcomes = await Task.detached { records.map { engine.putBack($0) } }.value
+        let outcomes = await FileWork.run { records.map { engine.putBack($0) } }
         for (record, outcome) in zip(records, outcomes) {
             history.removeAll { $0.id == record.id }
             if let remaining = outcome.remaining {

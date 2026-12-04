@@ -13,6 +13,16 @@ final class MemoryStorage: SettingsStorage {
     func store(_ value: Any?, _ key: String) { values[key] = value }
 }
 
+extension DispatchSemaphore {
+    /// Waits for the test to signal, never on the main thread: the main actor runs the test that
+    /// signals. Gives up after ten seconds, so a test that never signals fails on its own checks
+    /// instead of hanging the run.
+    nonisolated func waitForTest() {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        _ = wait(timeout: .now() + .seconds(10))
+    }
+}
+
 /// A trash that stops before a chosen item until the test lets it go on, to look at the app
 /// while a removal is halfway.
 final class GateTrash: Trashing, @unchecked Sendable {
@@ -39,7 +49,7 @@ final class GateTrash: Trashing, @unchecked Sendable {
         }
         if stop {
             lock.withLock { waiting = true }
-            gate.wait()
+            gate.waitForTest()
             lock.withLock { waiting = false }
         }
         return try inner.trash(url)
@@ -65,7 +75,7 @@ nonisolated final class Gate: @unchecked Sendable {
             return true
         }
         guard hold else { return }
-        semaphore.wait()
+        semaphore.waitForTest()
         lock.withLock { waiting = false }
     }
 }
@@ -93,7 +103,7 @@ nonisolated final class Hold: @unchecked Sendable {
             return true
         }
         guard hold else { return }
-        semaphore.wait()
+        semaphore.waitForTest()
         lock.withLock { waiting = false }
     }
 
@@ -186,7 +196,7 @@ struct Bench {
     }
 }
 
-@Suite("The app model")
+@Suite("The app model", .timeLimit(.minutes(1)))
 struct AppModelTests {
     @Test("a part kept when removing with Winnow is listed as a leftover, under the app's name and unchecked")
     func keptPartListedUnchecked() async throws {
