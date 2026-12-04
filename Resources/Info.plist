@@ -39,6 +39,8 @@
     <string>NSApplication</string>
     <key>SUEnableAutomaticChecks</key>
     <true/>
+    <key>SUPublicEDKey</key>
+    <string>ZYmQqRBP62HfIYAHDpgM3pF6ktwTL4EHpqnygiTN8mc=</string>
     <key>SUFeedURL</key>
     <string>https://github.com/SherinBloemendaal/winnow/releases/latest/download/appcast.xml</string>
     <key>SURequireSignedFeed</key>

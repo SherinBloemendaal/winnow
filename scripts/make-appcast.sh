@@ -4,7 +4,7 @@
 # Run ./build-app.sh and scripts/make-dmg.sh first.
 #
 #   SPARKLE_PRIVATE_KEY   the private EdDSA key; without it the key is read from 1Password (needs `op`)
-#   SPARKLE_KEY_ITEM      the 1Password reference of that key (default: the item named below)
+#   SPARKLE_KEY_ITEM      the 1Password reference of that key (default: the item below)
 #   NOTES_HTML            a file with the release notes as HTML, shown in the update window
 #                         (default: the feat and fix commits since the previous release)
 #   DOWNLOAD_URL          where the DMG is published (default: the GitHub release of the version)
@@ -32,7 +32,7 @@ sign_update="$(find .build/artifacts -path '*/Sparkle/bin/sign_update' -type f |
 [ -x "$sign_update" ] || { echo "make-appcast: sign_update not found; run ./build-app.sh first" >&2; exit 1; }
 
 # The key lives only in 1Password; CI gets a copy as the SPARKLE_PRIVATE_KEY secret.
-key_item="${SPARKLE_KEY_ITEM:-op://Employee/Sparkle update signing key Winnow/password}"
+key_item="${SPARKLE_KEY_ITEM:-op://Employee/d7ksahhe2zicizb2smymfbdc2q/password}"
 if [ -z "${SPARKLE_PRIVATE_KEY:-}" ]; then
     SPARKLE_PRIVATE_KEY="$(op read "$key_item")"
 fi

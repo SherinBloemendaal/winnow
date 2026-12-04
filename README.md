@@ -188,11 +188,11 @@ The [Release workflow](.github/workflows/release.yml) then tests, builds a unive
 
 Winnow installs only updates signed with one EdDSA key, which is never replaced: without it no further update can be published.
 
-| Where                                                               | What                                                 |
-| ------------------------------------------------------------------- | ---------------------------------------------------- |
-| `SUPublicEDKey` in `Resources/Info.plist`                           | The public key. A release build fails without it.    |
-| Repository secret `SPARKLE_PRIVATE_KEY`                             | A copy of the private key, for the Release workflow. |
-| 1Password, vault Employee, item `Sparkle update signing key Winnow` | The private key itself, in the password field.       |
+| Where                                                                 | What                                                 |
+| --------------------------------------------------------------------- | ---------------------------------------------------- |
+| `SUPublicEDKey` in `Resources/Info.plist`                             | The public key. A release build fails without it.    |
+| Repository secret `SPARKLE_PRIVATE_KEY`                               | A copy of the private key, for the Release workflow. |
+| 1Password, vault Employee, item `Sparkle update signing key (Winnow)` | The private key itself, in the password field.       |
 
 `scripts/make-appcast.sh` reads the key from 1Password when it runs on your Mac (set `SPARKLE_KEY_ITEM` to use another reference).
 
