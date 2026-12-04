@@ -52,23 +52,31 @@ enum Theme {
 
     /// The curve every entrance and press uses.
     static let curve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.55)
+
+    /// Where text starts on every screen, from the leading edge of the content: the title in
+    /// the toolbar, the column titles and the text in the rows all line up on it.
+    static let edge: CGFloat = 20
+    /// The inset of a row's own content; the list around the rows takes the rest of `edge`.
+    static let rowInset: CGFloat = 12
 }
 
-/// The window's background: a soft blue glow top left and a warm one bottom right.
+/// The window's background. Light: a soft blue glow top left and a warm one bottom right, as
+/// in the design. Dark: an even graphite with only a faint cool glow, so text keeps its
+/// contrast and the two glows never mix into a muddy brown.
 struct Backdrop: View {
     var body: some View {
         GeometryReader { proxy in
             let size = proxy.size
             ZStack {
-                Color.dynamic(light: 0xEEF0F4, dark: 0x1A1C21)
+                Color.dynamic(light: 0xEEF0F4, dark: 0x1C1D21)
                 RadialGradient(
-                    colors: [Color.dynamic(light: 0xC7D9F9, dark: 0x1F3F7A, darkAlpha: 0.6), .clear],
+                    colors: [Color.dynamic(light: 0xC7D9F9, dark: 0x3A5C9E, darkAlpha: 0.16), .clear],
                     center: UnitPoint(x: 0.12, y: 0.18),
                     startRadius: 0,
                     endRadius: max(size.width, size.height) * 0.6
                 )
                 RadialGradient(
-                    colors: [Color.dynamic(light: 0xF7DCCB, dark: 0x6A3A24, darkAlpha: 0.45), .clear],
+                    colors: [Color.dynamic(light: 0xF7DCCB, dark: 0x1C1D21, darkAlpha: 0), .clear],
                     center: UnitPoint(x: 0.92, y: 0.92),
                     startRadius: 0,
                     endRadius: max(size.width, size.height) * 0.55
@@ -255,6 +263,121 @@ struct Pill: View {
             .padding(.vertical, 3)
             .background(color.map { $0.opacity(0.13) } ?? Theme.quietFill, in: Capsule())
             .fixedSize()
+    }
+}
+
+/// The title of a screen, at the leading edge of the toolbar where the design puts it, in
+/// line with the toolbar's controls. A help button goes right after it, and a total, when
+/// the screen has one, after that: never a line under it. The window keeps the title too,
+/// for the Window menu.
+struct PageTitle: ToolbarContent {
+    var title: String
+    var help: String?
+    var total: String?
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 20, weight: .bold))
+                    .kerning(-0.3)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if let help {
+                    HelpTip(text: help)
+                }
+                if let total {
+                    Text(total)
+                        .font(.system(size: 20, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .padding(.leading, 4)
+                }
+            }
+            .fixedSize()
+        }
+        .sharedBackgroundVisibility(.hidden)
+    }
+}
+
+/// The Refresh button, the same on every screen and the same call as View > Refresh. While a
+/// scan of a screen that already shows its content runs, a small spinner stands next to it
+/// and the list stays as it is.
+struct RefreshButton: ToolbarContent {
+    var app: AppModel
+
+    var body: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            if app.isRefreshing {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel(L("Refreshing"))
+            }
+            Button(L("Refresh List"), systemImage: "arrow.clockwise") { app.refresh() }
+                .disabled(!app.canRefresh)
+                .help(L("Look for apps and leftovers again (⌘R)"))
+        }
+    }
+}
+
+/// Shown while a screen reads what it shows for the first time: a calm glass panel in the
+/// middle with a spinner and what is being read. It comes in after a short moment, so a
+/// quick read never flashes it; with Reduce Motion it simply appears.
+struct LoadingView: View {
+    var text: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isShown = false
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+                .controlSize(.large)
+            Text(text)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 24)
+        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
+        .opacity(isShown ? 1 : 0)
+        .scaleEffect(isShown || reduceMotion ? 1 : 0.97)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .combine)
+        .task {
+            try? await Task.sleep(for: .milliseconds(250))
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { isShown = true }
+        }
+    }
+}
+
+/// A screen with nothing to list (yet): its loader or empty state in the middle. It sits in a
+/// scroll view like the lists do, so the toolbar looks the same over every state of a screen.
+struct CenteredState<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView {
+            content.containerRelativeFrame([.horizontal, .vertical])
+        }
+        .scrollDisabled(true)
+        .softScrollEdges()
+    }
+}
+
+extension View {
+    /// Content that scrolls under the toolbar, the column titles or a floating bar fades out
+    /// softly there, instead of being cut off by a line.
+    func softScrollEdges() -> some View {
+        scrollEdgeEffectStyle(.soft, for: .all)
+    }
+
+    /// The row of column titles above a list, on the same edge as the title and the rows.
+    func columnTitleBar() -> some View {
+        padding(.horizontal, Theme.edge)
+            .padding(.top, 4)
+            .padding(.bottom, 8)
     }
 }
 

@@ -229,15 +229,21 @@ final class AppModel {
     /// Folders named like an app that cannot be read as one. Never listed, never removable,
     /// but counted as installed when leftovers are looked for.
     private(set) var unreadableApps: [UnreadableApp] = []
+    /// True while a scan reads the apps, the leftovers and the open app's parts again. The
+    /// sizes are measured after it, row by row.
     private(set) var isScanning = false
+    /// True once the first scan has read the apps. Until then the lists show the loader.
     private(set) var hasScanned = false
+    /// True once every app found by a scan has its size, so the large apps can be counted.
+    private(set) var hasMeasured = false
     var sort = AppSort.size
     var search = ""
     /// Counts up each time Find is chosen, so the list puts the cursor in the search field.
     var searchRequests = 0
 
     private(set) var leftovers: [LeftoverGroup] = []
-    private(set) var isScanningLeftovers = false
+    /// True once the leftovers were looked for. Until then that screen shows the loader.
+    private(set) var hasScannedLeftovers = false
     /// The checked groups, by `LeftoverGroup.id`. Nothing is ever checked for the user.
     var leftoverSelection: Set<String> = []
 
@@ -308,11 +314,14 @@ final class AppModel {
         sort.sorted(apps(in: screen).filter { AppFilter.matches($0, search: search) })
     }
 
-    func badge(for screen: Screen) -> Int {
+    /// The count in the sidebar, or nil while it is not known yet: a count is never shown
+    /// before the scan it comes from is done, so it does not climb or jump while the app opens.
+    func badge(for screen: Screen) -> Int? {
         switch screen {
-        case .allApps, .largeApps, .unusedApps: apps(in: screen).count
-        case .leftovers: leftovers.count
-        case .history: 0
+        case .allApps, .unusedApps: hasScanned ? apps(in: screen).count : nil
+        case .largeApps: hasMeasured ? apps(in: screen).count : nil
+        case .leftovers: hasScannedLeftovers ? leftovers.count : nil
+        case .history: nil
         }
     }
 
@@ -351,10 +360,24 @@ final class AppModel {
         refresh()
     }
 
-    /// Reads the apps, the disk and the leftovers again, then measures the apps.
+    /// Whether a refresh may start now. Not while a scan runs, and not while a removal or a
+    /// put back runs or waits for the user's yes: those read everything again themselves when
+    /// they are done, and a scan halfway would change what they act on.
+    var canRefresh: Bool { !isScanning && !isWorking && pending == nil }
+
+    /// A refresh of a screen that already shows what it found: the toolbar shows it runs,
+    /// the list stays.
+    var isRefreshing: Bool { isScanning && hasScanned }
+
+    /// The Refresh button and View > Refresh: reads the apps, the disk, the leftovers and the
+    /// open app's parts again, then measures the apps. What the user chose stays: the screen,
+    /// the search, and the checked leftovers and parts that are still there.
     @discardableResult
-    func refresh() -> Task<Void, Never> {
-        Task { await reload() }
+    func refresh() -> Task<Void, Never>? {
+        guard canRefresh else { return nil }
+        // Set here and not only in the task, so the button is off before the task starts.
+        isScanning = true
+        return Task { await reload() }
     }
 
     func reload() async {
@@ -362,14 +385,19 @@ final class AppModel {
         let generation = scanGeneration
         isScanning = true
         refreshDisk()
+        // A newer scan took over: it ends the scanning state when it is done.
         guard let found = await rescanApps(generation: generation) else { return }
-        isScanning = false
         hasScanned = true
         if let app = waitingToOpen {
             waitingToOpen = nil
             await showDetail(of: app)
+        } else {
+            await rereadDetail(generation: generation)
         }
+        guard generation == scanGeneration else { return }
         await scanLeftovers(generation: generation)
+        guard generation == scanGeneration else { return }
+        isScanning = false
         Task { await measureSizes(of: found, generation: generation) }
     }
 
@@ -404,10 +432,40 @@ final class AppModel {
                 apps[index].size = size
             }
         }
+        hasMeasured = true
+    }
+
+    /// Reads the parts of the open app again. The parts the user checked stay checked when
+    /// they are still there; a part that is new is checked as when the app was opened. An app
+    /// that is gone from the disk closes.
+    private func rereadDetail(generation: Int) async {
+        guard let model = detail, !model.isLoading else { return }
+        guard FileManager.default.fileExists(atPath: model.app.url.path(percentEncoded: false)) else {
+            detail = nil
+            return
+        }
+        let app = model.app
+        let context = safetyContext(including: app)
+        let policy = SafetyPolicy(roots: roots, context: context)
+        let protection = policy.protection(of: app)
+        let offer = policy.libraryOffer(for: app)
+        let finder = RelatedItemFinder(roots: roots)
+        let checked = settings.checkedKinds
+        let items = await Task.detached { finder.items(for: app, context: context) }.value
+        // The user may have closed the app or opened another one meanwhile. And what a
+        // removal asks about or carries out never changes under it: the parts stay as they
+        // were when it was asked for.
+        guard generation == scanGeneration, detail === model, !isWorking, pending == nil else { return }
+        let before = Set(model.items.map(\.url))
+        let found = Set(items.map(\.url))
+        let added = items.filter { !before.contains($0.url) && checked.contains($0.kind) }.map(\.url)
+        model.protection = protection
+        model.offer = offer
+        model.items = items
+        model.selection = protection == nil ? model.selection.intersection(found).union(added) : []
     }
 
     private func scanLeftovers(generation: Int) async {
-        isScanningLeftovers = true
         let finder = LeftoverFinder(roots: roots)
         let context = safetyContext()
         let groups = await Task.detached { finder.groups(context: context) }.value
@@ -419,7 +477,7 @@ final class AppModel {
         // Every group starts unchecked: the user may have kept that part on purpose. Only
         // choices the user made stay.
         leftoverSelection.formIntersection(groups.map(\.id))
-        isScanningLeftovers = false
+        hasScannedLeftovers = true
     }
 
     private func refreshDisk() {
@@ -455,12 +513,12 @@ final class AppModel {
     }
 
     /// The app came to the front: apps are installed and removed and the Trash is emptied
-    /// while it was not, so everything is read again. Not while a removal runs; that ends
-    /// with a fresh read of its own.
+    /// while it was not, so everything is read again, the same way as Refresh. Not while a
+    /// removal runs, since that ends with a fresh read of its own, and not while a scan runs.
     @discardableResult
     func becameActive() -> Task<Void, Never>? {
         refreshRestorable()
-        guard hasScanned, !isWorking else { return nil }
+        guard hasScanned else { return nil }
         return refresh()
     }
 

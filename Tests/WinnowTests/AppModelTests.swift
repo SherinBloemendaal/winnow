@@ -70,6 +70,44 @@ nonisolated final class Gate: @unchecked Sendable {
     }
 }
 
+/// Holds whoever passes while it is armed, until the test opens it. One at a time.
+nonisolated final class Hold: @unchecked Sendable {
+    private let lock = NSLock()
+    private var armed = false
+    private var waiting = false
+    private let semaphore = DispatchSemaphore(value: 0)
+
+    var isWaiting: Bool { lock.withLock { waiting } }
+
+    func arm() { lock.withLock { armed = true } }
+
+    func open() {
+        lock.withLock { armed = false }
+        semaphore.signal()
+    }
+
+    func pass() {
+        let hold = lock.withLock { () -> Bool in
+            guard armed, !waiting else { return false }
+            waiting = true
+            return true
+        }
+        guard hold else { return }
+        semaphore.wait()
+        lock.withLock { waiting = false }
+    }
+
+    /// Waits until someone is held; gives up after ten seconds.
+    func waitUntilHolding() async throws {
+        var waited = 0
+        while !isWaiting, waited < 2000 {
+            try await Task.sleep(for: .milliseconds(5))
+            waited += 1
+        }
+        try #require(isWaiting, "the scan never reached the hold")
+    }
+}
+
 /// A clock the test sets.
 final class Clock {
     var now: Date
@@ -94,7 +132,8 @@ struct Bench {
         trash: (any Trashing)? = nil,
         running: RunningSnapshot = RunningSnapshot(),
         now: @escaping () -> Date = { .now },
-        installedCopies: @escaping @Sendable (String) -> [URL]? = { _ in [] }
+        installedCopies: @escaping @Sendable (String) -> [URL]? = { _ in [] },
+        lastUsed: @escaping @Sendable (URL) -> Date? = { _ in nil }
     ) -> AppModel {
         AppModel(environment: AppEnvironment(
             roots: box.roots,
@@ -103,7 +142,7 @@ struct Bench {
             trash: trash ?? box.trash,
             installedCopies: installedCopies,
             running: { running },
-            lastUsed: { _ in nil },
+            lastUsed: lastUsed,
             volume: { _ in (name: "Fake HD", total: 1000, available: 400) },
             now: now,
             selfBundleID: AppInfo.bundleID,
@@ -286,7 +325,7 @@ struct AppModelTests {
         })
         model.loadHistory()
 
-        let scan = model.refresh()
+        let scan = try #require(model.refresh())
         var waited = 0
         while !gate.isWaiting, waited < 2000 {
             try await Task.sleep(for: .milliseconds(5))
@@ -797,5 +836,184 @@ struct AppModelTests {
         await model.showDetail(of: app)
 
         #expect(model.detail?.items.map(\.kind) == [.app])
+    }
+
+    @Test("the first scan shows the loader, and no count shows until the scan behind it is done")
+    func firstScanLoads() async throws {
+        let bench = try Bench()
+        _ = try bench.figma()
+        // Reading when an app was last used holds the scan of the apps.
+        let hold = Hold()
+        hold.arm()
+        let model = bench.model(lastUsed: { _ in
+            hold.pass()
+            return nil
+        })
+        #expect(!model.hasScanned)
+        #expect(!model.isScanning)
+        #expect(model.canRefresh)
+
+        let scan = try #require(model.refresh())
+        // The state is on before the scan task starts, so a second press does nothing.
+        #expect(model.isScanning)
+        #expect(!model.canRefresh)
+        #expect(model.refresh() == nil)
+        try await hold.waitUntilHolding()
+
+        // The first scan is a load, not a refresh: the lists show the loader, the sidebar no counts.
+        #expect(!model.hasScanned)
+        #expect(!model.isRefreshing)
+        #expect(!model.hasScannedLeftovers)
+        for screen in Screen.allCases {
+            #expect(model.badge(for: screen) == nil)
+        }
+
+        hold.open()
+        await scan.value
+
+        #expect(model.hasScanned)
+        #expect(model.hasScannedLeftovers)
+        #expect(!model.isScanning)
+        #expect(!model.isRefreshing)
+        #expect(model.canRefresh)
+        #expect(model.badge(for: .allApps) == 1)
+        #expect(model.badge(for: .unusedApps) != nil)
+        #expect(model.badge(for: .leftovers) == 0)
+        #expect(model.badge(for: .history) == nil)
+        // The large apps are counted once every app has its size.
+        var waited = 0
+        while !model.hasMeasured, waited < 2000 {
+            try await Task.sleep(for: .milliseconds(5))
+            waited += 1
+        }
+        #expect(model.hasMeasured)
+        #expect(model.badge(for: .largeApps) == 0)
+    }
+
+    @Test("a refresh shows it runs, keeps the list, the search and what is checked, then ends")
+    func refreshKeepsChoices() async throws {
+        let bench = try Bench()
+        let app = try bench.figma()
+        let hold = Hold()
+        let model = bench.model(lastUsed: { _ in
+            hold.pass()
+            return nil
+        })
+        await model.reload()
+        await model.showDetail(of: app)
+        let detail = try #require(model.detail)
+        let cache = try #require(detail.items.first { $0.kind == .caches }).url
+        let prefs = try #require(detail.items.first { $0.kind == .preferences }).url
+        detail.selection.remove(cache)
+        model.search = "fig"
+        // Meanwhile the preferences go and a log folder comes.
+        try FileManager.default.moveItem(at: prefs, to: bench.box.root.appending(path: "gone.plist"))
+        let logs = try bench.box.makeFolder("Logs/com.figma.Desktop")
+
+        hold.arm()
+        let scan = try #require(model.refresh())
+        try await hold.waitUntilHolding()
+
+        // A refresh of a screen with content: the toolbar shows it, the list stays.
+        #expect(model.isScanning)
+        #expect(model.isRefreshing)
+        #expect(!model.canRefresh)
+        #expect(model.refresh() == nil)
+        #expect(model.apps.map(\.name) == ["Figma"])
+        #expect(model.badge(for: .allApps) == 1)
+
+        hold.open()
+        await scan.value
+
+        #expect(!model.isScanning)
+        #expect(!model.isRefreshing)
+        #expect(model.canRefresh)
+        #expect(model.search == "fig")
+        #expect(model.detail === detail)
+        #expect(!detail.items.contains { $0.url == prefs })
+        // The cache the user unchecked stays unchecked, the part that went leaves the
+        // selection, and the new part is checked as when the app was opened.
+        #expect(Set(detail.selectedItems.map(\.kind)) == [.app, .logs])
+        #expect(detail.selectedItems.first { $0.kind == .logs }?.url.lastPathComponent == logs.lastPathComponent)
+    }
+
+    @Test("a refresh closes the detail of an app that is no longer on the disk")
+    func refreshClosesGoneApp() async throws {
+        let bench = try Bench()
+        let app = try bench.figma()
+        let model = bench.model()
+        await model.reload()
+        await model.showDetail(of: app)
+        try FileManager.default.moveItem(at: app.url, to: bench.box.root.appending(path: "Figma moved.app"))
+
+        await model.refresh()?.value
+
+        #expect(model.detail == nil)
+        #expect(model.apps.isEmpty)
+    }
+
+    @Test("no refresh while a removal runs or waits for the user's yes")
+    func refreshBlockedWhileWorking() async throws {
+        let bench = try Bench()
+        let app = try bench.figma()
+        let gate = GateTrash(folder: bench.box.trashFolder, stopBefore: 2)
+        let model = bench.model(trash: gate)
+        await model.reload()
+
+        model.settings.confirmBeforeRemoving = true
+        await model.showDetail(of: app)
+        #expect(model.moveToTrash() == nil)
+        let request = try #require(model.pending)
+        #expect(!model.canRefresh)
+        #expect(model.refresh() == nil)
+
+        let removal = model.remove(request)
+        var waited = 0
+        while !gate.isWaiting, waited < 2000 {
+            try await Task.sleep(for: .milliseconds(5))
+            waited += 1
+        }
+        try #require(gate.isWaiting, "the removal never reached its second item")
+
+        #expect(model.isWorking)
+        #expect(!model.canRefresh)
+        #expect(model.refresh() == nil)
+        #expect(model.becameActive() == nil)
+        #expect(!model.isScanning)
+
+        gate.open()
+        await removal.value
+
+        #expect(!model.isWorking)
+        #expect(!model.isScanning)
+        #expect(model.canRefresh)
+    }
+
+    @Test("a scan that ends while a removal waits for the user's yes leaves the parts it asks about alone")
+    func scanLeavesPendingRemovalAlone() async throws {
+        let bench = try Bench()
+        let app = try bench.figma()
+        let hold = Hold()
+        let model = bench.model(lastUsed: { _ in
+            hold.pass()
+            return nil
+        })
+        await model.reload()
+        model.settings.confirmBeforeRemoving = true
+        await model.showDetail(of: app)
+        let detail = try #require(model.detail)
+        let asked = detail.selectedItems.map(\.url)
+
+        hold.arm()
+        let scan = try #require(model.refresh())
+        try await hold.waitUntilHolding()
+        #expect(model.moveToTrash() == nil)
+        #expect(model.pending != nil)
+        try bench.box.makeFolder("Logs/com.figma.Desktop")
+        hold.open()
+        await scan.value
+
+        #expect(detail.selectedItems.map(\.url) == asked)
+        #expect(!detail.items.contains { $0.kind == .logs })
     }
 }

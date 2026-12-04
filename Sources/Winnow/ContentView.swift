@@ -76,7 +76,7 @@ struct ContentView: View {
         } icon: {
             Image(systemName: screen.systemImage).foregroundStyle(screen.tint)
         }
-        .badge(app.badge(for: screen))
+        .badge(app.badge(for: screen) ?? 0)
         .tag(screen)
     }
 

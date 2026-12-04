@@ -11,53 +11,36 @@ struct LeftoversView: View {
     private var selectedSize: Int64 { app.selectedLeftovers.reduce(0) { $0 + $1.size } }
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Text(L("Leftovers")).font(.system(size: 24, weight: .bold))
-                HelpTip(text: L("What is left of apps you removed with Winnow. Nothing is checked until you check it."))
-                Spacer()
-                if !app.leftovers.isEmpty {
-                    Text(Format.bytes(totalSize)).font(.system(size: 24, weight: .bold)).monospacedDigit()
-                }
+        content
+            .navigationTitle(Screen.leftovers.title)
+            .toolbar(removing: .title)
+            .toolbar {
+                PageTitle(
+                    title: Screen.leftovers.title,
+                    help: L("What is left of apps you removed with Winnow. Nothing is checked until you check it."),
+                    total: app.leftovers.isEmpty ? nil : Format.bytes(totalSize)
+                )
+                RefreshButton(app: app)
             }
-            .padding(.horizontal, 32)
-            .padding(.top, 14)
-            .padding(.bottom, 18)
-            .rises(after: 0)
-
-            HStack(spacing: 12) {
-                Color.clear.frame(width: 28, height: 1)
-                ColumnTitle(L("From App")).frame(maxWidth: .infinity, alignment: .leading)
-                ColumnTitle(L("Files")).frame(width: 130, alignment: .leading)
-                ColumnTitle(L("Last Changed")).frame(width: 170, alignment: .leading)
-                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
-                Color.clear.frame(width: 28, height: 1)
+            .task {
+                try? await Task.sleep(for: EntranceClock.duration)
+                entrance.finish()
             }
-            .padding(.horizontal, 32)
-            .padding(.bottom, 8)
-
-            content
-            footer
-        }
-        .navigationTitle(Screen.leftovers.title)
-        .toolbar(removing: .title)
-        .task {
-            try? await Task.sleep(for: EntranceClock.duration)
-            entrance.finish()
-        }
     }
 
+    /// The first search shows the loader in place of everything. After that the list stays
+    /// while a refresh runs.
     @ViewBuilder
     private var content: some View {
-        if app.leftovers.isEmpty {
-            if app.isScanningLeftovers || !app.hasScanned {
-                ProgressView(L("Looking for leftovers…"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
+        if !app.hasScannedLeftovers {
+            CenteredState { LoadingView(text: L("Looking for leftovers…")) }
+        } else if app.leftovers.isEmpty {
+            CenteredState {
                 ContentUnavailableView {
                     Label(L("Nothing left of apps you removed with Winnow"), systemImage: "checkmark.circle")
+                } description: {
+                    Text(L("When you remove an app with Winnow and keep some of its parts, they are listed here."))
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
             ScrollView {
@@ -72,8 +55,21 @@ struct LeftoversView: View {
                         .staggered(index, isActive: entrance.isRunning)
                     }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, Theme.edge - Theme.rowInset)
             }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    Color.clear.frame(width: 28, height: 1)
+                    ColumnTitle(L("From App")).frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle(L("Files")).frame(width: 130, alignment: .leading)
+                    ColumnTitle(L("Last Changed")).frame(width: 170, alignment: .leading)
+                    ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                    Color.clear.frame(width: 28, height: 1)
+                }
+                .columnTitleBar()
+            }
+            .safeAreaBar(edge: .bottom, spacing: 0) { footer }
+            .softScrollEdges()
         }
     }
 
@@ -96,7 +92,7 @@ struct LeftoversView: View {
         .padding(.trailing, 12)
         .frame(height: 60)
         .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Theme.edge - Theme.rowInset)
         .padding(.bottom, 16)
         .padding(.top, 8)
         .rises(after: 0.45)
@@ -168,7 +164,7 @@ private struct LeftoverRow: View {
                     .frame(width: 28)
                     .help(isExpanded ? L("Hide the files") : L("Show the files"))
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Theme.rowInset)
             .frame(height: 54)
             .contentShape(Rectangle())
             .onTapGesture { isOn.toggle() }

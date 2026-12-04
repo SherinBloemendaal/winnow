@@ -8,47 +8,58 @@ struct HistoryView: View {
     @State private var entrance = EntranceClock()
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ColumnTitle(L("Removed")).frame(maxWidth: .infinity, alignment: .leading)
-                ColumnTitle(L("Date")).frame(width: 170, alignment: .leading)
-                ColumnTitle(L("Parts")).frame(width: 80, alignment: .leading)
-                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
-                Color.clear.frame(width: 190, height: 1)
+        content
+            .navigationTitle(Screen.history.title)
+            .toolbar(removing: .title)
+            .toolbar {
+                PageTitle(title: Screen.history.title)
+                RefreshButton(app: app)
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L("Clear History…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
+                        .disabled(app.history.isEmpty || !app.canChangeHistory)
+                        .help(L("Empty this list. What is in the Trash stays there."))
+                }
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 8)
+            .clearHistoryDialog(isPresented: $isConfirmingClear, app: app)
+            .task {
+                try? await Task.sleep(for: EntranceClock.duration)
+                entrance.finish()
+            }
+    }
 
-            if app.history.isEmpty {
+    /// The history is read from its file at once, so this screen never waits for a scan.
+    @ViewBuilder
+    private var content: some View {
+        if app.history.isEmpty {
+            CenteredState {
                 ContentUnavailableView {
                     Label(L("Nothing removed yet"), systemImage: Screen.history.systemImage)
+                } description: {
+                    Text(L("What you move to the Trash with Winnow is listed here, so you can put it back."))
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(app.history.enumerated()), id: \.element.id) { index, record in
-                            row(record).staggered(index, isActive: entrance.isRunning)
-                        }
+            }
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(app.history.enumerated()), id: \.element.id) { index, record in
+                        row(record).staggered(index, isActive: entrance.isRunning)
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 16)
                 }
+                .padding(.horizontal, Theme.edge - Theme.rowInset)
+                .padding(.bottom, 16)
             }
-        }
-        .navigationTitle(Screen.history.title)
-        .toolbar {
-            ToolbarItem {
-                Button(L("Clear History…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
-                    .labelStyle(.titleAndIcon)
-                    .disabled(app.history.isEmpty || !app.canChangeHistory)
-                    .help(L("Empty this list. What is in the Trash stays there."))
+            .safeAreaBar(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    ColumnTitle(L("Removed")).frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle(L("Date")).frame(width: 170, alignment: .leading)
+                    ColumnTitle(L("Parts")).frame(width: 80, alignment: .leading)
+                    ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                    Color.clear.frame(width: 190, height: 1)
+                }
+                .columnTitleBar()
             }
-        }
-        .clearHistoryDialog(isPresented: $isConfirmingClear, app: app)
-        .task {
-            try? await Task.sleep(for: EntranceClock.duration)
-            entrance.finish()
+            .softScrollEdges()
         }
     }
 
@@ -87,7 +98,7 @@ struct HistoryView: View {
             }
             .frame(width: 190, alignment: .trailing)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: 54)
         .modifier(RowHover(cornerRadius: 14))
     }

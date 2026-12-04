@@ -9,62 +9,56 @@ struct AppListView: View {
     @State private var isDropTargeted = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                ColumnTitle(L("App")).frame(maxWidth: .infinity, alignment: .leading)
-                ColumnTitle(L("Last Used")).frame(width: 150, alignment: .leading)
-                ColumnTitle(L("Size")).frame(width: 90, alignment: .trailing)
-                Color.clear.frame(width: 20, height: 1)
+        content
+            .dropDestination(for: URL.self) { urls, _ in
+                app.open(urls)
+            } isTargeted: {
+                isDropTargeted = $0
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, 8)
-
-            list
-            DropZone(isTargeted: isDropTargeted)
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
-                .padding(.top, 8)
-        }
-        .dropDestination(for: URL.self) { urls, _ in
-            app.open(urls)
-        } isTargeted: {
-            isDropTargeted = $0
-        }
-        .navigationTitle(app.screen.title)
-        .searchable(text: $app.search, placement: .toolbar, prompt: Text(L("Search apps")))
-        .searchFocused($isSearching)
-        .onChange(of: app.searchRequests) { isSearching = true }
-        .toolbar {
-            ToolbarItem {
-                Picker(L("Sort By"), selection: $app.sort) {
-                    ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
+            .navigationTitle(app.screen.title)
+            .toolbar(removing: .title)
+            .searchable(text: $app.search, placement: .toolbar, prompt: Text(L("Search apps")))
+            .searchFocused($isSearching)
+            .onChange(of: app.searchRequests) { isSearching = true }
+            .toolbar {
+                PageTitle(title: app.screen.title)
+                ToolbarItem(placement: .primaryAction) {
+                    Picker(L("Sort By"), selection: $app.sort) {
+                        ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    .help(L("Sort By"))
                 }
-                .pickerStyle(.menu)
-                .help(L("Sort By"))
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                RefreshButton(app: app)
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L("Choose App…"), systemImage: "plus.app") { app.chooseApp() }
+                        .help(L("Choose an app to see its parts"))
+                }
             }
-            ToolbarSpacer(.fixed)
-            ToolbarItem {
-                Button(L("Choose App…"), systemImage: "plus.app") { app.chooseApp() }
-                    .help(L("Choose an app to see its parts"))
+            .task {
+                try? await Task.sleep(for: EntranceClock.duration)
+                entrance.finish()
             }
-        }
-        .task {
-            try? await Task.sleep(for: EntranceClock.duration)
-            entrance.finish()
-        }
     }
 
+    /// The first scan shows the loader in place of everything, column titles included. After
+    /// that the list stays while a refresh runs.
     @ViewBuilder
-    private var list: some View {
+    private var content: some View {
         let apps = app.visibleApps
         if !app.hasScanned {
-            ProgressView(L("Looking for apps…"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            CenteredState { LoadingView(text: L("Looking for apps…")) }
         } else if apps.isEmpty {
-            ContentUnavailableView {
-                Label(emptyTitle, systemImage: app.search.isEmpty ? app.screen.systemImage : "magnifyingglass")
+            CenteredState {
+                ContentUnavailableView {
+                    Label(emptyTitle, systemImage: app.search.isEmpty ? app.screen.systemImage : "magnifyingglass")
+                } description: {
+                    if let emptyDescription { Text(emptyDescription) }
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaBar(edge: .bottom, spacing: 0) { dropZone }
         } else {
             ScrollView {
                 LazyVStack(spacing: 2) {
@@ -74,9 +68,27 @@ struct AppListView: View {
                             .staggered(index, isActive: entrance.isRunning)
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, Theme.edge - Theme.rowInset)
             }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                HStack(spacing: 12) {
+                    ColumnTitle(L("App")).frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle(L("Last Used")).frame(width: 150, alignment: .leading)
+                    ColumnTitle(L("Size")).frame(width: 90, alignment: .trailing)
+                    Color.clear.frame(width: 20, height: 1)
+                }
+                .columnTitleBar()
+            }
+            .safeAreaBar(edge: .bottom, spacing: 0) { dropZone }
+            .softScrollEdges()
         }
+    }
+
+    private var dropZone: some View {
+        DropZone(isTargeted: isDropTargeted)
+            .padding(.horizontal, Theme.edge)
+            .padding(.bottom, 16)
+            .padding(.top, 8)
     }
 
     private var emptyTitle: String {
@@ -85,6 +97,16 @@ struct AppListView: View {
         case .largeApps: return L("No apps of \(app.settings.largeThreshold.title) or more")
         case .unusedApps: return L("Every app was used in the last \(app.settings.unusedPeriod.title)")
         default: return L("No apps found")
+        }
+    }
+
+    /// Where the bound of the list can be changed, when the list has one.
+    private var emptyDescription: String? {
+        guard app.search.isEmpty else { return nil }
+        switch app.screen {
+        case .largeApps: return L("You can change from what size an app counts as large in Settings.")
+        case .unusedApps: return L("You can change after how long an app counts as not used in Settings.")
+        default: return nil
         }
     }
 }
@@ -122,7 +144,7 @@ private struct AppRow: View {
                 .frame(width: 20)
                 .accessibilityHidden(true)
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: 54)
     }
 }

@@ -102,8 +102,10 @@ struct MenuCommands: Commands {
             Picker(L("Sort By"), selection: Binding(get: { app.sort }, set: { app.sort = $0 })) {
                 ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
             }
+            // The same call as the Refresh button in the toolbar, off while it is.
             Button(L("Refresh List")) { app.refresh() }
                 .keyboardShortcut("r")
+                .disabled(!app.canRefresh)
             Divider()
         }
     }

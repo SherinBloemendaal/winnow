@@ -1745,6 +1745,22 @@
         }
       }
     },
+    "Look for apps and leftovers again (⌘R)": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Look for apps and leftovers again (⌘R)"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek opnieuw naar apps en restanten (⌘R)"
+          }
+        }
+      }
+    },
     "Looking for apps…": {
       "localizations": {
         "en": {
@@ -2401,6 +2417,22 @@
         }
       }
     },
+    "Refreshing": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refreshing"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bezig met vernieuwen"
+          }
+        }
+      }
+    },
     "Remove %@": {
       "localizations": {
         "en": {
@@ -2977,6 +3009,22 @@
         }
       }
     },
+    "What you move to the Trash with Winnow is listed here, so you can put it back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What you move to the Trash with Winnow is listed here, so you can put it back."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wat je met Winnow naar de prullenbak verplaatst, staat hier, zodat je het kunt terugzetten."
+          }
+        }
+      }
+    },
     "What’s New in Winnow": {
       "localizations": {
         "en": {
@@ -3005,6 +3053,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Als Verminder beweging is ingeschakeld in Toegankelijkheid, verschijnt er nooit confetti."
+          }
+        }
+      }
+    },
+    "When you remove an app with Winnow and keep some of its parts, they are listed here.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you remove an app with Winnow and keep some of its parts, they are listed here."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als je een app met Winnow verwijdert en een deel van de onderdelen bewaart, staan die hier."
           }
         }
       }
@@ -3143,6 +3207,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zonder deze toegang kan Winnow niet elke map in je Bibliotheek zien en vindt het minder onderdelen."
+          }
+        }
+      }
+    },
+    "You can change after how long an app counts as not used in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change after how long an app counts as not used in Settings."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt in Instellingen aanpassen na hoeveel tijd een app als ongebruikt telt."
+          }
+        }
+      }
+    },
+    "You can change from what size an app counts as large in Settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change from what size an app counts as large in Settings."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Je kunt in Instellingen aanpassen vanaf welke grootte een app als groot telt."
           }
         }
       }

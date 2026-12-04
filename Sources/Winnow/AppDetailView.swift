@@ -7,53 +7,65 @@ struct AppDetailView: View {
     @Bindable var model: DetailModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            if let notice {
-                NoticeBlock(text: notice)
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 12)
-            }
-            HStack(spacing: 12) {
-                Color.clear.frame(width: 28, height: 1)
-                ColumnTitle(L("Kind")).frame(width: 170, alignment: .leading)
-                ColumnTitle(L("Location")).frame(maxWidth: .infinity, alignment: .leading)
-                ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
-                Color.clear.frame(width: 28, height: 1)
-            }
-            .padding(.horizontal, 32)
-            .padding(.bottom, 8)
-
-            if model.isLoading {
-                ProgressView(L("Looking for parts…"))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 2) {
-                        ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                            PartRow(item: item, isOn: binding(for: item), isLocked: model.protection != nil)
-                                .staggered(index)
-                        }
-                    }
-                    .padding(.horizontal, 20)
+        content
+            .navigationTitle(model.app.name)
+            .toolbar(removing: .title)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button(app.screen.title, systemImage: "chevron.left") { app.closeDetail() }
+                        .labelStyle(.titleAndIcon)
+                        .help(L("Back to the list"))
+                }
+                RefreshButton(app: app)
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button(L("Show in Finder"), systemImage: "folder") { app.showInFinder() }
+                        .help(L("Show \(model.app.name) in Finder"))
                 }
             }
-            footer
-        }
-        .navigationTitle(model.app.name)
-        .toolbar(removing: .title)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(app.screen.title, systemImage: "chevron.left") { app.closeDetail() }
-                    .labelStyle(.titleAndIcon)
-                    .help(L("Back to the list"))
+    }
+
+    /// The app itself is known at once; its parts show the loader in the middle until they are
+    /// read. One scroll view for both, so the header stays in place when the parts come in. A
+    /// refresh reads the parts again with the list in place.
+    private var content: some View {
+        ScrollView {
+            if model.isLoading {
+                LoadingView(text: L("Looking for parts…"))
+                    .containerRelativeFrame([.horizontal, .vertical])
+            } else {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                        PartRow(item: item, isOn: binding(for: item), isLocked: model.protection != nil)
+                            .staggered(index)
+                    }
+                }
+                .padding(.horizontal, Theme.edge - Theme.rowInset)
             }
-            ToolbarItem {
-                Button(L("Show in Finder"), systemImage: "folder") { app.showInFinder() }
-                    .labelStyle(.titleAndIcon)
-                    .help(L("Show \(model.app.name) in Finder"))
+        }
+        .scrollDisabled(model.isLoading)
+        .safeAreaBar(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                header
+                if !model.isLoading {
+                    if let notice {
+                        NoticeBlock(text: notice)
+                            .padding(.horizontal, Theme.edge)
+                            .padding(.bottom, 12)
+                    }
+                    HStack(spacing: 12) {
+                        Color.clear.frame(width: 28, height: 1)
+                        ColumnTitle(L("Kind")).frame(width: 170, alignment: .leading)
+                        ColumnTitle(L("Location")).frame(maxWidth: .infinity, alignment: .leading)
+                        ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
+                        Color.clear.frame(width: 28, height: 1)
+                    }
+                    .columnTitleBar()
+                }
             }
         }
+        .safeAreaBar(edge: .bottom, spacing: 0) { footer }
+        .softScrollEdges()
     }
 
     /// Why nothing can be removed, or why only the app itself is offered.
@@ -80,7 +92,9 @@ struct AppDetailView: View {
             FileIcon(url: model.app.url, size: 60)
                 .rises(after: 0)
             VStack(alignment: .leading, spacing: 6) {
-                Text(model.app.name).font(.system(size: 24, weight: .bold))
+                Text(model.app.name)
+                    .font(.system(size: 24, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
                 HStack(spacing: 8) {
                     if let version = model.app.version {
                         Pill(text: L("Version \(version)"))
@@ -91,9 +105,7 @@ struct AppDetailView: View {
             .rises(after: 0.05)
             Spacer(minLength: 12)
             VStack(alignment: .trailing, spacing: 2) {
-                if model.isLoading {
-                    ProgressView().controlSize(.small)
-                } else {
+                if !model.isLoading {
                     CountUp(value: Double(model.totalSize)) { Format.bytes(Int64($0)) }
                         .font(.system(size: 28, weight: .bold))
                     Text(model.items.count == 1 ? L("1 part found") : L("\(Format.count(model.items.count)) parts found"))
@@ -102,8 +114,9 @@ struct AppDetailView: View {
                 }
             }
         }
-        .padding(.horizontal, 32)
-        .padding(.vertical, 20)
+        .padding(.horizontal, Theme.edge)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
     }
 
     private var footer: some View {
@@ -125,7 +138,7 @@ struct AppDetailView: View {
         .padding(.trailing, 12)
         .frame(height: 60)
         .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, 16)
+        .padding(.horizontal, Theme.edge - Theme.rowInset)
         .padding(.bottom, 16)
         .padding(.top, 8)
         .rises(after: 0.45)
@@ -173,7 +186,7 @@ private struct PartRow: View {
                 .frame(width: 28)
                 .help(L("Show in Finder"))
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, Theme.rowInset)
         .frame(height: 44)
         .contentShape(Rectangle())
         .onTapGesture { if !isLocked { isOn.toggle() } }
