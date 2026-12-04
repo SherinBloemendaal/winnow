@@ -61,18 +61,22 @@ struct AppListView: View {
             .safeAreaBar(edge: .bottom, spacing: 0) { dropZone }
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(apps.enumerated()), id: \.element.id) { index, item in
                         Button { app.open(item) } label: { AppRow(app: item) }
                             .buttonStyle(RowButtonStyle())
+                            .rowSeparator(leading: AppRow.textStart, isShown: index < apps.count - 1)
                             .staggered(index, isActive: entrance.isRunning)
                     }
                 }
-                .padding(.horizontal, Theme.edge - Theme.rowInset)
+                .groupedCard()
+                .padding(.horizontal, Theme.edge)
             }
             .safeAreaBar(edge: .top, spacing: 0) {
                 HStack(spacing: 12) {
-                    ColumnTitle(L("App")).frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle(L("App"))
+                        .padding(.leading, AppRow.textStart - Theme.rowInset)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     ColumnTitle(L("Last Used")).frame(width: 150, alignment: .leading)
                     ColumnTitle(L("Size")).frame(width: 90, alignment: .trailing)
                     Color.clear.frame(width: 20, height: 1)
@@ -88,7 +92,7 @@ struct AppListView: View {
         DropZone(isTargeted: isDropTargeted)
             .padding(.horizontal, Theme.edge)
             .padding(.bottom, 16)
-            .padding(.top, 8)
+            .padding(.top, 12)
     }
 
     private var emptyTitle: String {
@@ -113,6 +117,9 @@ struct AppListView: View {
 
 private struct AppRow: View {
     var app: InstalledApp
+
+    /// Where the name starts in the row: after the icon.
+    static let textStart = Theme.rowInset + 36 + 12
 
     var body: some View {
         HStack(spacing: 12) {
@@ -145,7 +152,7 @@ private struct AppRow: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, Theme.rowInset)
-        .frame(height: 54)
+        .frame(height: 52)
     }
 }
 
@@ -166,7 +173,8 @@ private struct DropZone: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 52)
-        .winnowGlass(in: Capsule(), tint: isTargeted ? Theme.accent.opacity(0.25) : nil)
+        .background(isTargeted ? Theme.accent.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+        .floatingBar(cornerRadius: Theme.barRadius)
         .scaleEffect(isTargeted && !reduceMotion ? 1.02 : 1)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isTargeted)
         .rises(after: 0.5)

@@ -116,7 +116,7 @@ struct DrawnCheck: View {
         }
         .frame(width: 60, height: 60)
         .padding(12)
-        .winnowGlass(in: Circle())
+        .background(Theme.card, in: Circle())
         .scaleEffect(isShown || reduceMotion ? 1 : 0.6)
         .opacity(isShown || reduceMotion ? 1 : 0)
         .onAppear {

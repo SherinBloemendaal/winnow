@@ -262,7 +262,6 @@ private struct HistorySettings: View {
             Section {
                 LabeledContent {
                     Button(L("Clear…")) { isConfirmingClear = true }
-                        .tint(Theme.destructive)
                         .disabled(app.history.isEmpty || !app.canChangeHistory)
                         .accessibilityLabel(L("Clear History"))
                 } label: {

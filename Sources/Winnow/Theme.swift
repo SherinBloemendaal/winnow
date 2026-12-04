@@ -26,7 +26,7 @@ extension NSColor {
 enum Theme {
     /// The Winnow blue, lighter in dark mode so it keeps its contrast.
     static let accent = Color.dynamic(light: 0x0A5FD9, dark: 0x5AA2FF)
-    /// The exact blue, for the tint of primary glass buttons.
+    /// The exact blue, for the fill of the primary button.
     static let brandBlue = Color(nsColor: NSColor(hex: 0x0A5FD9))
     /// Orange-red, for the button that moves things to the Trash and nothing else.
     static let destructive = Color(nsColor: NSColor(hex: 0xC9340A))
@@ -39,10 +39,32 @@ enum Theme {
     static let leftovers = Color.dynamic(light: 0xC9340A, dark: 0xFF8A66)
     static let history = Color.dynamic(light: 0x0B7285, dark: 0x56C6DA)
 
+    // The surfaces, in steps the way System Settings has them: the content is the window's own
+    // background (white, or near black in dark mode), a card is one step towards grey on it,
+    // and a chip on a card one step further. The fills are the system's translucent ones, so
+    // each step works on whatever it lies on and dark mode follows by itself.
+
+    /// The plain content behind every screen.
+    static let content = Color(nsColor: .windowBackgroundColor)
+    /// A grouped card: the rows of a list, the header of an app, a tile, the loader.
+    static let card = Color(nsColor: .tertiarySystemFill)
+    /// A chip or a track on a card.
+    static let chip = Color(nsColor: .tertiarySystemFill)
     /// The fill behind a row under the pointer.
-    static let rowHover = Color.dynamic(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.65, darkAlpha: 0.08)
-    /// A quiet fill for pills and secondary surfaces on content.
-    static let quietFill = Color.dynamic(light: 0x141828, dark: 0xFFFFFF, lightAlpha: 0.07, darkAlpha: 0.10)
+    static let rowHover = Color(nsColor: .quaternarySystemFill)
+    /// The hairline between rows and around a floating bar.
+    static let separator = Color(nsColor: .separatorColor)
+    /// A bar that floats over the content at the bottom (the drop zone, the footer with Move
+    /// to Trash): white on the white content, and one step lighter than the content in dark
+    /// mode so it still stands above it. No system color is white in light mode and raised in
+    /// dark mode, hence the pair.
+    static let bar = Color.dynamic(light: 0xFFFFFF, dark: 0x2C2C2E)
+    /// The soft shadow under a floating bar; darker in dark mode, where a light one vanishes.
+    static let barShadow = Color.dynamic(light: 0x000000, dark: 0x000000, lightAlpha: 0.06, darkAlpha: 0.35)
+
+    static let cardRadius: CGFloat = 12
+    /// The corner radius of every bar that floats at the bottom (the drop zone and the footers).
+    static let barRadius: CGFloat = 14
 
     static let confetti: [Color] = [
         Color(nsColor: NSColor(hex: 0x0A5FD9)), Color(nsColor: NSColor(hex: 0xC9340A)),
@@ -53,39 +75,15 @@ enum Theme {
     /// The curve every entrance and press uses.
     static let curve = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.55)
 
-    /// Where text starts on every screen, from the leading edge of the content: the title in
-    /// the toolbar, the column titles and the text in the rows all line up on it.
+    /// Where the cards start, from the leading edge of the content, in line with the title in
+    /// the toolbar.
     static let edge: CGFloat = 20
-    /// The inset of a row's own content; the list around the rows takes the rest of `edge`.
+    /// The inset of a row's own content inside its card. The column titles and the text in the
+    /// rows line up on `edge + rowInset`.
     static let rowInset: CGFloat = 12
-}
-
-/// The window's background. Light: a soft blue glow top left and a warm one bottom right, as
-/// in the design. Dark: an even graphite with only a faint cool glow, so text keeps its
-/// contrast and the two glows never mix into a muddy brown.
-struct Backdrop: View {
-    var body: some View {
-        GeometryReader { proxy in
-            let size = proxy.size
-            ZStack {
-                Color.dynamic(light: 0xEEF0F4, dark: 0x1C1D21)
-                RadialGradient(
-                    colors: [Color.dynamic(light: 0xC7D9F9, dark: 0x3A5C9E, darkAlpha: 0.16), .clear],
-                    center: UnitPoint(x: 0.12, y: 0.18),
-                    startRadius: 0,
-                    endRadius: max(size.width, size.height) * 0.6
-                )
-                RadialGradient(
-                    colors: [Color.dynamic(light: 0xF7DCCB, dark: 0x1C1D21, darkAlpha: 0), .clear],
-                    center: UnitPoint(x: 0.92, y: 0.92),
-                    startRadius: 0,
-                    endRadius: max(size.width, size.height) * 0.55
-                )
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-    }
+    /// The footer with the actions of a screen stands a little wider than the cards, as in the
+    /// design.
+    static let footerEdge: CGFloat = 16
 }
 
 // MARK: - Formatting
@@ -196,41 +194,82 @@ extension Protection {
     }
 }
 
-// MARK: - Glass and buttons
+// MARK: - Surfaces and buttons
+
+// Liquid Glass stays on the control layer: the toolbar, whose items the system draws as its
+// own glass capsules. Rows, cards and the bars at the bottom are content and use the plain
+// surfaces above; the buttons on them are the system's bordered capsules.
 
 extension View {
-    /// Liquid Glass for the control and floating layer (bars, tiles, the drop zone). Never for
-    /// content rows.
-    func winnowGlass(in shape: some Shape, tint: Color? = nil) -> some View {
-        glassEffect(Glass.regular.tint(tint), in: shape)
-    }
-
-    /// The main action of a view: prominent glass in the Winnow blue.
+    /// The main action of a view: a filled capsule in the Winnow blue.
     func primaryActionStyle() -> some View {
-        buttonStyle(.glassProminent).tint(Theme.brandBlue)
+        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.brandBlue)
     }
 
-    /// Other actions next to it: plain glass.
+    /// Other actions next to it: a grey capsule.
     func secondaryActionStyle() -> some View {
-        buttonStyle(.glass)
+        buttonStyle(.bordered).buttonBorderShape(.capsule)
     }
 
     /// The one action that moves things to the Trash.
     func destructiveActionStyle() -> some View {
-        buttonStyle(.glassProminent).tint(Theme.destructive)
+        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.destructive)
+    }
+
+    /// A grouped card, the way System Settings groups its rows: a light grey fill one step off
+    /// the content, rounded, no shadow. What lies in it is clipped to its corners, so a row's
+    /// hover fill follows them.
+    func groupedCard(cornerRadius: CGFloat = Theme.cardRadius) -> some View {
+        background(Theme.card, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+    }
+
+    /// A bar that floats over the bottom of the content: white with a hairline and a soft
+    /// shadow.
+    func floatingBar(cornerRadius: CGFloat) -> some View {
+        background(Theme.bar, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .strokeBorder(Theme.separator, lineWidth: 0.5)
+            }
+            .shadow(color: Theme.barShadow, radius: 7, y: 4)
+    }
+
+    /// The hairline under a row in a card, from `leading` (where the row's text starts) to the
+    /// trailing edge. The last row of a card has none.
+    func rowSeparator(leading: CGFloat, isShown: Bool) -> some View {
+        modifier(RowSeparator(leading: leading, isShown: isShown))
     }
 }
 
-/// A content row that works as a button: a quiet highlight under the pointer, a small give
-/// when pressed. No glass, rows are content.
+private struct RowSeparator: ViewModifier {
+    var leading: CGFloat
+    var isShown: Bool
+    @Environment(\.displayScale) private var displayScale
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if isShown {
+                Theme.separator
+                    .frame(height: 1 / displayScale)
+                    .padding(.leading, leading)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+/// A row in a card that works as a button: a quiet fill under the pointer across the width of
+/// the card, a small give when pressed.
 struct RowButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isHovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .contentShape(RoundedRectangle(cornerRadius: 14))
-            .background(isHovered ? Theme.rowHover : .clear, in: RoundedRectangle(cornerRadius: 14))
+            .contentShape(Rectangle())
+            .background(isHovered ? Theme.rowHover : .clear)
             .scaleEffect(reduceMotion || !configuration.isPressed ? 1 : 0.985)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isHovered)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: configuration.isPressed)
@@ -238,31 +277,39 @@ struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// The hover highlight for rows that are not buttons themselves (rows with a checkbox).
+/// The hover fill for rows in a card that are not buttons themselves (rows with a checkbox).
 struct RowHover: ViewModifier {
-    var cornerRadius: CGFloat = 12
     @State private var isHovered = false
 
     func body(content: Content) -> some View {
         content
-            .background(isHovered ? Theme.rowHover : .clear, in: RoundedRectangle(cornerRadius: cornerRadius))
+            .background(isHovered ? Theme.rowHover : .clear)
             .onHover { isHovered = $0 }
     }
 }
 
-/// A small rounded label on content.
+/// A small rounded label on a card. With a color it is a status: a dot in that color before
+/// the text.
 struct Pill: View {
     var text: String
     var color: Color?
 
     var body: some View {
-        Text(text)
-            .font(.system(size: 12, weight: color == nil ? .regular : .semibold))
-            .foregroundStyle(color ?? Color.primary.opacity(0.8))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 3)
-            .background(color.map { $0.opacity(0.13) } ?? Theme.quietFill, in: Capsule())
-            .fixedSize()
+        HStack(spacing: 6) {
+            if let color {
+                Circle()
+                    .fill(color)
+                    .frame(width: 7, height: 7)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+        }
+        .font(.system(size: 12, weight: color == nil ? .regular : .medium))
+        .foregroundStyle(.primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 3)
+        .background(Theme.chip, in: Capsule())
+        .fixedSize()
     }
 }
 
@@ -321,8 +368,8 @@ struct RefreshButton: ToolbarContent {
     }
 }
 
-/// Shown while a screen reads what it shows for the first time: a calm glass panel in the
-/// middle with a spinner and what is being read. It comes in after a short moment, so a
+/// Shown while a screen reads what it shows for the first time: a grey card in the middle
+/// with a spinner and what is being read. It comes in after a short moment, so a
 /// quick read never flashes it; with Reduce Motion it simply appears.
 struct LoadingView: View {
     var text: String
@@ -338,9 +385,9 @@ struct LoadingView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
-        .padding(.horizontal, 32)
+        .padding(.horizontal, 36)
         .padding(.vertical, 24)
-        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
         .opacity(isShown ? 1 : 0)
         .scaleEffect(isShown || reduceMotion ? 1 : 0.97)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -373,9 +420,9 @@ extension View {
         scrollEdgeEffectStyle(.soft, for: .all)
     }
 
-    /// The row of column titles above a list, on the same edge as the title and the rows.
+    /// The row of column titles above a list's card, on the same edge as the text in its rows.
     func columnTitleBar() -> some View {
-        padding(.horizontal, Theme.edge)
+        padding(.horizontal, Theme.edge + Theme.rowInset)
             .padding(.top, 4)
             .padding(.bottom, 8)
     }
@@ -406,7 +453,7 @@ struct NoticeBlock: View {
             .foregroundStyle(Theme.warning)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
     }
 }
 

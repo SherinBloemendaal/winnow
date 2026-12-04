@@ -72,7 +72,7 @@ struct RemovedView: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .winnowGlass(in: RoundedRectangle(cornerRadius: 20))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.cardRadius))
         .rises(after: delay)
     }
 }

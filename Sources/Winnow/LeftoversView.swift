@@ -44,7 +44,7 @@ struct LeftoversView: View {
             }
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(app.leftovers.enumerated()), id: \.element.id) { index, group in
                         LeftoverRow(
                             group: group,
@@ -52,15 +52,19 @@ struct LeftoversView: View {
                             isOn: binding(for: group),
                             isExpanded: expandedBinding(for: group)
                         )
+                        .rowSeparator(leading: LeftoverRow.textStart, isShown: index < app.leftovers.count - 1)
                         .staggered(index, isActive: entrance.isRunning)
                     }
                 }
-                .padding(.horizontal, Theme.edge - Theme.rowInset)
+                .groupedCard()
+                .padding(.horizontal, Theme.edge)
             }
             .safeAreaBar(edge: .top, spacing: 0) {
                 HStack(spacing: 12) {
                     Color.clear.frame(width: 28, height: 1)
-                    ColumnTitle(L("From App")).frame(maxWidth: .infinity, alignment: .leading)
+                    ColumnTitle(L("From App"))
+                        .padding(.leading, LeftoverRow.textStart - LeftoverRow.checkboxEnd)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     ColumnTitle(L("Files")).frame(width: 130, alignment: .leading)
                     ColumnTitle(L("Last Changed")).frame(width: 170, alignment: .leading)
                     ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
@@ -91,10 +95,10 @@ struct LeftoversView: View {
         .padding(.leading, 20)
         .padding(.trailing, 12)
         .frame(height: 60)
-        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, Theme.edge - Theme.rowInset)
+        .floatingBar(cornerRadius: Theme.barRadius)
+        .padding(.horizontal, Theme.footerEdge)
         .padding(.bottom, 16)
-        .padding(.top, 8)
+        .padding(.top, 12)
         .rises(after: 0.45)
     }
 
@@ -122,6 +126,11 @@ private struct LeftoverRow: View {
     var title: String
     @Binding var isOn: Bool
     @Binding var isExpanded: Bool
+
+    /// Where the checkbox column ends, and where the name starts: after the checkbox and the
+    /// letter tile.
+    static let checkboxEnd = Theme.rowInset + 28 + 12
+    static let textStart = checkboxEnd + 36 + 12
 
     var body: some View {
         VStack(spacing: 0) {
@@ -165,7 +174,7 @@ private struct LeftoverRow: View {
                     .help(isExpanded ? L("Hide the files") : L("Show the files"))
             }
             .padding(.horizontal, Theme.rowInset)
-            .frame(height: 54)
+            .frame(height: 52)
             .contentShape(Rectangle())
             .onTapGesture { isOn.toggle() }
 
@@ -190,11 +199,11 @@ private struct LeftoverRow: View {
                         .frame(height: 30)
                     }
                 }
-                .padding(.leading, 100)
-                .padding(.trailing, 12)
+                .padding(.leading, Self.textStart)
+                .padding(.trailing, Theme.rowInset)
                 .padding(.bottom, 8)
             }
         }
-        .modifier(RowHover(cornerRadius: 14))
+        .modifier(RowHover())
     }
 }

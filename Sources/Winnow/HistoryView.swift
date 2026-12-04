@@ -41,12 +41,15 @@ struct HistoryView: View {
             }
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(app.history.enumerated()), id: \.element.id) { index, record in
-                        row(record).staggered(index, isActive: entrance.isRunning)
+                        row(record)
+                            .rowSeparator(leading: Theme.rowInset, isShown: index < app.history.count - 1)
+                            .staggered(index, isActive: entrance.isRunning)
                     }
                 }
-                .padding(.horizontal, Theme.edge - Theme.rowInset)
+                .groupedCard()
+                .padding(.horizontal, Theme.edge)
                 .padding(.bottom, 16)
             }
             .safeAreaBar(edge: .top, spacing: 0) {
@@ -99,8 +102,8 @@ struct HistoryView: View {
             .frame(width: 190, alignment: .trailing)
         }
         .padding(.horizontal, Theme.rowInset)
-        .frame(height: 54)
-        .modifier(RowHover(cornerRadius: 14))
+        .frame(height: 52)
+        .modifier(RowHover())
     }
 }
 

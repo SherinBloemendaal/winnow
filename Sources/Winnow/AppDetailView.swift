@@ -34,13 +34,15 @@ struct AppDetailView: View {
                 LoadingView(text: L("Looking for parts…"))
                     .containerRelativeFrame([.horizontal, .vertical])
             } else {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: 0) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         PartRow(item: item, isOn: binding(for: item), isLocked: model.protection != nil)
+                            .rowSeparator(leading: PartRow.textStart, isShown: index < model.items.count - 1)
                             .staggered(index)
                     }
                 }
-                .padding(.horizontal, Theme.edge - Theme.rowInset)
+                .groupedCard()
+                .padding(.horizontal, Theme.edge)
             }
         }
         .scrollDisabled(model.isLoading)
@@ -87,6 +89,7 @@ struct AppDetailView: View {
         }
     }
 
+    /// The app in a grey header card: icon, name, chips and the total.
     private var header: some View {
         HStack(spacing: 16) {
             FileIcon(url: model.app.url, size: 60)
@@ -114,9 +117,12 @@ struct AppDetailView: View {
                 }
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .groupedCard()
         .padding(.horizontal, Theme.edge)
         .padding(.top, 4)
-        .padding(.bottom, 16)
+        .padding(.bottom, 14)
     }
 
     private var footer: some View {
@@ -137,10 +143,10 @@ struct AppDetailView: View {
         .padding(.leading, 20)
         .padding(.trailing, 12)
         .frame(height: 60)
-        .winnowGlass(in: RoundedRectangle(cornerRadius: 22))
-        .padding(.horizontal, Theme.edge - Theme.rowInset)
+        .floatingBar(cornerRadius: Theme.barRadius)
+        .padding(.horizontal, Theme.footerEdge)
         .padding(.bottom, 16)
-        .padding(.top, 8)
+        .padding(.top, 12)
         .rises(after: 0.45)
     }
 
@@ -158,6 +164,9 @@ private struct PartRow: View {
     var item: RelatedItem
     @Binding var isOn: Bool
     var isLocked: Bool
+
+    /// Where the text starts in the row: after the checkbox.
+    static let textStart = Theme.rowInset + 28 + 12
 
     var body: some View {
         HStack(spacing: 12) {

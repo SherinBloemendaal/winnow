@@ -31,7 +31,7 @@ struct ContentView: View {
         } detail: {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Backdrop())
+                .background(Theme.content)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: app.detail?.id)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: app.removed?.id)
         }
@@ -136,7 +136,7 @@ struct DiskCard: View {
                 .scaleEffect(x: isGrown || reduceMotion ? 1 : 0, anchor: .leading)
             }
             .frame(height: 8)
-            .background(Theme.quietFill)
+            .background(Theme.chip)
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityElement()
             .accessibilityLabel(L("\(Format.bytes(disk.used)) of \(Format.bytes(disk.total)) in use, of which \(Format.bytes(apps)) apps"))
@@ -147,7 +147,10 @@ struct DiskCard: View {
             }
         }
         .padding(12)
-        .background(Theme.quietFill, in: RoundedRectangle(cornerRadius: 14))
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.separator, lineWidth: 0.5)
+        }
         .onAppear {
             guard !reduceMotion else { return }
             withAnimation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.9).delay(0.35)) { isGrown = true }
