@@ -35,9 +35,6 @@ Website: [sherin.dev/winnow](https://sherin.dev/winnow/) · Repo: [github.com/Sh
 
 ## 📦 Install
 
-> [!NOTE]
-> Winnow has not had its first release yet. The install script and the download below work from version 0.1.0 on.
-
 ```bash
 curl -fsSL https://sherin.dev/winnow/install.sh | bash
 ```
