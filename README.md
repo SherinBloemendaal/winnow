@@ -193,6 +193,21 @@ Winnow installs only updates signed with one EdDSA key, which is never replaced:
 
 `scripts/make-appcast.sh` reads the key from 1Password when it runs on your Mac (set `SPARKLE_KEY_ITEM` to use another reference).
 
+### Developer ID and notarization
+
+With these six repository secrets the Release workflow signs the app and the DMG with the Developer ID of Vitrion B.V., with the hardened runtime, and has Apple notarize the DMG with the team's App Store Connect API key; Apple's ticket is stapled to the DMG and to the app in `Winnow.zip`. Without any of them the release is ad-hoc signed and not notarized. With only some of them it fails.
+
+| Secret                       | What                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`          | The Developer ID Application certificate with its key, as a `.p12` file in base64. |
+| `APPLE_CERTIFICATE_PASSWORD` | The password of that `.p12` file.                                                  |
+| `APPLE_TEAM_ID`              | The team of the certificate. The workflow refuses a certificate of another team.   |
+| `APPLE_API_KEY`              | The key ID of the App Store Connect API key that notarizes.                        |
+| `APPLE_API_ISSUER`           | The issuer ID of that key.                                                         |
+| `APPLE_API_KEY_P8`           | The contents of that key's `.p8` file.                                             |
+
+The certificate (`Developer ID Application: Vitrion B.V.`) and the API key are shared by all apps of the team. A local build signs with the certificate when you pass its name: `SIGN_IDENTITY="Developer ID Application: …" ./build-app.sh`.
+
 ## 📄 License
 
 MIT. See [LICENSE](LICENSE).

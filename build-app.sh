@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
-# Builds Winnow.app into ./build, ad-hoc signed so it runs without a developer certificate.
+# Builds Winnow.app into ./build. Ad-hoc signed by default, so it runs without a developer certificate.
 #
+#   SIGN_IDENTITY   the code signing identity, such as "Developer ID Application: Name (TEAMID)" from a
+#                   keychain in the search list. Then everything is signed with the hardened runtime and a
+#                   secure timestamp, as notarization requires. Default "-": an ad-hoc signature.
 #   VERSION=1.2.0   sets the version shown in Finder and About (default: the one in Resources/Info.plist)
 #   UNIVERSAL=1     builds for Apple Silicon and Intel in one app (used for releases)
 #   RELEASE=1       refuses to build without SUPublicEDKey in Resources/Info.plist: an app released
@@ -58,13 +61,24 @@ fi
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 
 # Sign what is nested before the app: signing the app seals everything inside it. Sparkle's
-# helpers go innermost first, as its documentation describes for signing it by hand.
+# helpers go innermost first, as its documentation describes for signing it by hand. Sparkle comes
+# ad-hoc signed; with a Developer ID every part is re-signed by the same team, which also lets the
+# hardened runtime load the framework without weakening library validation.
+identity="${SIGN_IDENTITY:--}"
+sign_flags=(--force --sign "$identity")
+if [ "$identity" != "-" ]; then
+    sign_flags+=(--options runtime --timestamp)
+fi
 sparkle="$app/Contents/Frameworks/Sparkle.framework/Versions/B"
-codesign --force --sign - "$sparkle/XPCServices/Installer.xpc"
-codesign --force --sign - --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
-codesign --force --sign - "$sparkle/Autoupdate"
-codesign --force --sign - "$sparkle/Updater.app"
-codesign --force --sign - "$app/Contents/Frameworks/Sparkle.framework"
-codesign --force --sign - "$app"
+codesign "${sign_flags[@]}" "$sparkle/XPCServices/Installer.xpc"
+codesign "${sign_flags[@]}" --preserve-metadata=entitlements "$sparkle/XPCServices/Downloader.xpc"
+codesign "${sign_flags[@]}" "$sparkle/Autoupdate"
+codesign "${sign_flags[@]}" "$sparkle/Updater.app"
+codesign "${sign_flags[@]}" "$app/Contents/Frameworks/Sparkle.framework"
+codesign "${sign_flags[@]}" "$app"
 codesign --verify --deep --strict "$app"
-echo "Built $app ($version)"
+if [ "$identity" = "-" ]; then
+    echo "Built $app ($version), ad-hoc signed"
+else
+    echo "Built $app ($version), signed by $identity"
+fi
