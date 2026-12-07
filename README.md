@@ -52,20 +52,13 @@ The script downloads `Winnow.zip` from the GitHub release, checks it against `SH
 [Download Winnow for Mac](https://sherin.dev/winnow/download/mac) (`Winnow-<version>.dmg`), open it, and drag Winnow onto the Applications folder. It runs on Apple Silicon and Intel Macs with macOS 26 or later.
 
 <details>
-<summary><b>Other downloads and the first launch</b></summary>
+<summary><b>Other downloads</b></summary>
 
 <br>
 
 Every [release](https://github.com/SherinBloemendaal/winnow/releases/latest) also has `Winnow.zip` (the app on its own) and `SHA256SUMS`, which covers both downloads and the update feed.
 
-> [!NOTE]
-> Winnow is not notarized by Apple, so macOS blocks it the first time when it was downloaded with a browser. Open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**. Or clear the download flag:
->
-> ```bash
-> xattr -dr com.apple.quarantine /Applications/Winnow.app
-> ```
->
-> The install script does not need this: files downloaded with `curl` are not flagged.
+Winnow is signed with the Developer ID of Vitrion B.V. and notarized by Apple, so macOS opens it without a warning.
 
 </details>
 
@@ -139,7 +132,7 @@ scripts/make-dmg.sh          # build/Winnow-<version>.dmg from build/Winnow.app
 swift test                   # run the tests
 ```
 
-The app is signed ad hoc, so it runs without an Apple developer certificate. A build without `SUPublicEDKey` in `Resources/Info.plist` works but cannot update itself; `RELEASE=1 ./build-app.sh` refuses to build without it.
+A local build is signed ad hoc, so it runs without an Apple developer certificate; releases are signed with the Developer ID (see below). A build without `SUPublicEDKey` in `Resources/Info.plist` works but cannot update itself; `RELEASE=1 ./build-app.sh` refuses to build without it.
 
 <details>
 <summary><b>Project layout</b></summary>
