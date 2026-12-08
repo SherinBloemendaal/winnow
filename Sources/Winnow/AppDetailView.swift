@@ -25,14 +25,15 @@ struct AppDetailView: View {
             }
     }
 
-    /// The app itself is known at once; its parts show the loader in the middle until they are
-    /// read. One scroll view for both, so the header stays in place when the parts come in. A
-    /// refresh reads the parts again with the list in place.
+    /// The app itself is known at once; its parts show the loader until they are read. One
+    /// scroll view for both, so the header stays in place when the parts come in. A refresh
+    /// reads the parts again with the list in place. The loader has a fixed height, never one
+    /// taken from the scroll view: that makes the window lay out without end on macOS 27.
     private var content: some View {
         ScrollView {
             if model.isLoading {
                 LoadingView(text: L("Looking for parts…"))
-                    .containerRelativeFrame([.horizontal, .vertical])
+                    .frame(maxWidth: .infinity, minHeight: 320)
             } else {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in

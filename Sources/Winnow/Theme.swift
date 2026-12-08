@@ -399,17 +399,14 @@ struct LoadingView: View {
     }
 }
 
-/// A screen with nothing to list (yet): its loader or empty state in the middle. It sits in a
-/// scroll view like the lists do, so the toolbar looks the same over every state of a screen.
+/// A screen with nothing to list (yet): its loader or empty state in the middle. Not in a
+/// scroll view: content sized to its own scroll view, under the toolbar, makes the window lay
+/// out again and again on macOS 27 until AppKit stops the app.
 struct CenteredState<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            content.containerRelativeFrame([.horizontal, .vertical])
-        }
-        .scrollDisabled(true)
-        .softScrollEdges()
+        content.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
