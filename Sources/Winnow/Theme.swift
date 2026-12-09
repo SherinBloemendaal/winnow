@@ -313,57 +313,30 @@ struct Pill: View {
     }
 }
 
-/// The title of a screen, at the leading edge of the toolbar where the design puts it, in
-/// line with the toolbar's controls. A help button goes right after it, and a total, when
-/// the screen has one, after that: never a line under it. The window keeps the title too,
-/// for the Window menu.
-struct PageTitle: ToolbarContent {
-    var title: String
-    var help: String?
-    var total: String?
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title)
-                    .font(.system(size: 20, weight: .bold))
-                    .kerning(-0.3)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                if let help {
-                    HelpTip(text: help)
-                }
-                if let total {
-                    Text(total)
-                        .font(.system(size: 20, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .padding(.leading, 4)
-                }
-            }
-            .fixedSize()
-        }
-        .sharedBackgroundVisibility(.hidden)
-    }
-}
-
 /// The Refresh button, the same on every screen and the same call as View > Refresh. While a
-/// scan of a screen that already shows its content runs, a small spinner stands next to it
-/// and the list stays as it is.
+/// scan of a screen that already shows its content runs, the button shows a spinner in place
+/// of its arrow and the list stays as it is.
 struct RefreshButton: ToolbarContent {
     var app: AppModel
 
     var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            if app.isRefreshing {
-                ProgressView()
-                    .controlSize(.small)
-                    .accessibilityLabel(L("Refreshing"))
+        ToolbarItem(placement: .automatic) {
+            Button { app.refresh() } label: {
+                Label {
+                    Text(app.isRefreshing ? L("Refreshing") : L("Refresh List"))
+                } icon: {
+                    // The spinner takes the arrow's place, in the arrow's own frame, so the button
+                    // keeps its size while a refresh runs.
+                    ZStack {
+                        Image(systemName: "arrow.clockwise").opacity(app.isRefreshing ? 0 : 1)
+                        if app.isRefreshing {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
+                }
             }
-            Button(L("Refresh List"), systemImage: "arrow.clockwise") { app.refresh() }
-                .disabled(!app.canRefresh)
-                .help(L("Look for apps and leftovers again (⌘R)"))
+            .disabled(!app.canRefresh)
+            .help(L("Look for apps and leftovers again (⌘R)"))
         }
     }
 }

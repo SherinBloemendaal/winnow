@@ -16,23 +16,21 @@ struct AppListView: View {
                 isDropTargeted = $0
             }
             .navigationTitle(app.screen.title)
-            .toolbar(removing: .title)
             .searchable(text: $app.search, placement: .toolbar, prompt: Text(L("Search apps")))
             .searchFocused($isSearching)
             .onChange(of: app.searchRequests) { isSearching = true }
             .toolbar {
-                PageTitle(title: app.screen.title)
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarItem(placement: .automatic) {
                     Picker(L("Sort By"), selection: $app.sort) {
                         ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu)
                     .help(L("Sort By"))
                 }
-                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarSpacer(.fixed, placement: .automatic)
                 RefreshButton(app: app)
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarSpacer(.fixed, placement: .automatic)
+                ToolbarItem(placement: .automatic) {
                     Button(L("Choose App…"), systemImage: "plus.app") { app.chooseApp() }
                         .help(L("Choose an app to see its parts"))
                 }

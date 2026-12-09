@@ -13,13 +13,11 @@ struct LeftoversView: View {
     var body: some View {
         content
             .navigationTitle(Screen.leftovers.title)
-            .toolbar(removing: .title)
+            .navigationSubtitle(app.leftovers.isEmpty ? "" : Format.bytes(totalSize))
             .toolbar {
-                PageTitle(
-                    title: Screen.leftovers.title,
-                    help: L("What is left of apps you removed with Winnow. Nothing is checked until you check it."),
-                    total: app.leftovers.isEmpty ? nil : Format.bytes(totalSize)
-                )
+                ToolbarItem(placement: .navigation) {
+                    HelpTip(text: L("What is left of apps you removed with Winnow. Nothing is checked until you check it."))
+                }
                 RefreshButton(app: app)
             }
             .task {

@@ -17,8 +17,8 @@ struct AppDetailView: View {
                         .help(L("Back to the list"))
                 }
                 RefreshButton(app: app)
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarSpacer(.fixed, placement: .automatic)
+                ToolbarItem(placement: .automatic) {
                     Button(L("Show in Finder"), systemImage: "folder") { app.showInFinder() }
                         .help(L("Show \(model.app.name) in Finder"))
                 }

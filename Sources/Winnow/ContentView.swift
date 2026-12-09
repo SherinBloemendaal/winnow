@@ -116,10 +116,13 @@ struct DiskCard: View {
             Label(disk.volumeName, systemImage: "internaldrive")
                 .font(.system(size: 12, weight: .semibold))
                 .lineLimit(1)
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            // The free space on a line of its own, so a long number never breaks over two lines.
+            VStack(alignment: .leading, spacing: 1) {
                 Text(Format.bytes(disk.available))
                     .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 Text(L("free of \(Format.bytes(disk.total))"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
@@ -140,9 +143,9 @@ struct DiskCard: View {
             .clipShape(RoundedRectangle(cornerRadius: 4))
             .accessibilityElement()
             .accessibilityLabel(L("\(Format.bytes(disk.used)) of \(Format.bytes(disk.total)) in use, of which \(Format.bytes(apps)) apps"))
-            HStack {
+            // One legend per line: side by side they are cut off in a sidebar of normal width.
+            VStack(alignment: .leading, spacing: 3) {
                 legend(L("Apps \(Format.bytes(apps))"), color: Theme.accent)
-                Spacer(minLength: 4)
                 legend(L("Other \(Format.bytes(other))"), color: Color.secondary.opacity(0.7))
             }
         }

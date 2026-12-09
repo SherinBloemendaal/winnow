@@ -10,12 +10,10 @@ struct HistoryView: View {
     var body: some View {
         content
             .navigationTitle(Screen.history.title)
-            .toolbar(removing: .title)
             .toolbar {
-                PageTitle(title: Screen.history.title)
                 RefreshButton(app: app)
-                ToolbarSpacer(.fixed, placement: .primaryAction)
-                ToolbarItem(placement: .primaryAction) {
+                ToolbarSpacer(.fixed, placement: .automatic)
+                ToolbarItem(placement: .automatic) {
                     Button(L("Clear History…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
                         .disabled(app.history.isEmpty || !app.canChangeHistory)
                         .help(L("Empty this list. What is in the Trash stays there."))
