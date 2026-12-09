@@ -91,6 +91,8 @@ An uninstaller that guesses can break other apps, so Winnow says no whenever it 
 | Parts of macOS, such as Safari, Finder and Mail         | Refuses to remove them         | macOS needs them.                                                             |
 | Other Apple apps                                        | Removes the app, not its files | Their files in the Library are woven into macOS.                              |
 | An app that is running                                  | Refuses until you quit it      | A running app still uses its files, and would write them again.               |
+| An app of which only background services run            | Stops them, then removes it    | They restart by themselves. If one keeps running, nothing moves.              |
+| Parts of an app in the Library of this Mac              | Lists them, never removes them | Removing them needs an administrator.                                         |
 | An app you protected                                    | Refuses to remove it           | You said it must stay.                                                        |
 | An app with another copy elsewhere on this Mac          | Removes the app, not its files | The other copy still uses the same files.                                     |
 | An app for which macOS cannot say whether a copy exists | Refuses to remove it           | Without that answer the files may still be in use.                            |

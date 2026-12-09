@@ -129,7 +129,7 @@ struct RemovalGuardTests {
     func partialFailure() throws {
         let box = try Sandbox()
         let (app, items) = try figma(box)
-        let engine = RemovalEngine(roots: box.roots, trash: LimitedTrash(folder: box.trashFolder, limit: 2))
+        let engine = box.engine(trash: LimitedTrash(folder: box.trashFolder, limit: 2))
 
         let outcome = engine.remove(items, of: app, name: app.name, bundleID: app.bundleID, context: box.context(apps: [app]))
 
@@ -166,21 +166,29 @@ struct RemovalGuardTests {
         #expect(seen[0].items[0].identity != nil)
     }
 
-    @Test("a helper or login item running from inside the bundle counts as the app running")
+    @Test("a helper or login item running from inside the bundle is a background service, not the app being open")
     func helperRunningInsideBundle() throws {
         let box = try Sandbox()
         let (app, items) = try figma(box)
         let helper = app.url.appending(path: "Contents/Library/LoginItems/Helper.app")
         try FileManager.default.createDirectory(at: helper, withIntermediateDirectories: true)
         let context = box.context(apps: [app], running: RunningSnapshot(bundleIDs: ["com.figma.agent"], bundleURLs: [helper]))
+        let policy = SafetyPolicy(roots: box.roots, context: context)
 
-        #expect(SafetyPolicy(roots: box.roots, context: context).protection(of: app) == .running)
-        let outcome = box.engine.remove(items, of: app, name: app.name, bundleID: app.bundleID, context: context)
+        #expect(policy.protection(of: app) == nil)
+        #expect(policy.runState(of: app) == .backgroundOnly)
+        // No job of the app starts it, so it cannot be stopped: refused before anything stops.
+        let launchd = FakeLaunchd()
+        launchd.open(helper)
+        let outcome = box.engine(launchd: launchd).remove(items, of: app, name: app.name, bundleID: app.bundleID, context: context)
         #expect(outcome.record == nil)
+        #expect(reasons(outcome) == Array(repeating: .refused(.appIsProtected(.unstoppablePrograms(["Contents/Library/LoginItems/Helper.app"]))), count: 4))
+        #expect(launchd.stopped.isEmpty)
         #expect(box.exists(app.url))
         // Something running next to the bundle is not the app.
         let neighbour = box.context(apps: [app], running: RunningSnapshot(bundleURLs: [box.applications.appending(path: "Figma.app.helper")]))
         #expect(SafetyPolicy(roots: box.roots, context: neighbour).protection(of: app) == nil)
+        #expect(SafetyPolicy(roots: box.roots, context: neighbour).runState(of: app) == .notRunning)
     }
 }
 
@@ -191,7 +199,7 @@ struct PutBackGuardTests {
         try box.makeFile("Preferences/com.figma.Desktop.plist", contents: Data("prefs".utf8))
         let context = box.context(apps: [app])
         let items = RelatedItemFinder(roots: box.roots).items(for: app, context: context)
-        let engine = RemovalEngine(roots: box.roots, trash: trash ?? box.trash)
+        let engine = box.engine(trash: trash)
         let record = try #require(engine.remove(items, of: app, name: app.name, bundleID: app.bundleID, context: context).record)
         return (items, record)
     }

@@ -106,11 +106,28 @@ public enum MatchRules {
     /// Whether a name in a location is built from this bundle identifier, and how. Nil when
     /// it is not, or when the identifier is not usable for matching at all.
     static func match(name: String, bundleID: String, rule: LocationRule) -> Match? {
+        match(stems: stems(of: name, rule: rule), bundleID: bundleID, allowsPrefixed: rule.allowsPrefixed)
+    }
+
+    /// The same for a name outside the user's Library: `suffix` is what follows the
+    /// identifier in it (`.plist`, or nothing), and the `ID.<more>` form is always allowed for
+    /// a specific identifier.
+    static func match(name: String, bundleID: String, suffix: String) -> Match? {
+        let stem: String
+        if suffix.isEmpty {
+            stem = name
+        } else {
+            guard name.lowercased().hasSuffix(suffix.lowercased()), name.count > suffix.count else { return nil }
+            stem = String(name.dropLast(suffix.count))
+        }
+        return match(stems: [stem], bundleID: bundleID, allowsPrefixed: true)
+    }
+
+    private static func match(stems: [String], bundleID: String, allowsPrefixed: Bool) -> Match? {
         guard BundleID.isValid(bundleID) else { return nil }
         let id = bundleID.lowercased()
-        let stems = stems(of: name, rule: rule)
         if stems.contains(where: { $0.lowercased() == id }) { return .exact }
-        guard rule.allowsPrefixed, BundleID.isSpecific(id) else { return nil }
+        guard allowsPrefixed, BundleID.isSpecific(id) else { return nil }
         return stems.first { $0.lowercased().hasPrefix(id + ".") }.map { .prefixed(stem: $0) }
     }
 }

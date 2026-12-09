@@ -129,7 +129,7 @@ struct RemovalTests {
     func bundleFailureStopsAll() throws {
         let box = try Sandbox()
         let (app, items, context) = try figma(box)
-        let engine = RemovalEngine(roots: box.roots, trash: RefusingTrash())
+        let engine = box.engine(trash: RefusingTrash())
 
         let outcome = engine.remove(Array(items.reversed()), of: app, name: app.name, bundleID: app.bundleID, context: context)
 

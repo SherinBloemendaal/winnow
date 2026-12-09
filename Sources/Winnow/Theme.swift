@@ -188,6 +188,10 @@ extension Protection {
         case .insideAnotherApp: L("\(name) is a part of another app. Remove that app instead.")
         case .winnowItself: L("Winnow cannot remove itself. Drag it to the Trash in Finder.")
         case .running: L("\(name) is open. Quit it first, then try again.")
+        case .servicesStillRunning: L("A program from inside \(name) kept running after Winnow stopped its background services, so nothing was moved.")
+        case .servicesRunning: L("\(name) has background services running that use its files. Select \(name) itself too, so Winnow can stop them first.")
+        case .unstoppablePrograms(let programs): L("Programs from inside \(name) run that Winnow cannot stop: \(programs.formatted(.list(type: .and))). Quit them first, then try again.")
+        case .needsAdministrator: L("\(name) belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was.")
         case .userProtected: L("\(name) is in your list of protected apps in Settings.")
         case .lookupFailed: L("Winnow could not check with macOS whether \(name) may be removed. Try again in a moment.")
         }
@@ -414,16 +418,27 @@ struct ColumnTitle: View {
     }
 }
 
-/// An orange block for something the user has to know before going on.
-struct NoticeBlock: View {
+/// An orange block for something the user has to know before going on, with what the user
+/// can do about it at its end when there is something.
+struct NoticeBlock<Action: View>: View {
     var text: String
+    @ViewBuilder var action: Action
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .foregroundStyle(Theme.warning)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+        HStack(spacing: 12) {
+            Label(text, systemImage: "exclamationmark.triangle.fill")
+                .foregroundStyle(Theme.warning)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            action
+        }
+        .padding(12)
+        .background(Theme.warning.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.cardRadius))
+    }
+}
+
+extension NoticeBlock where Action == EmptyView {
+    init(text: String) {
+        self.init(text: text) { EmptyView() }
     }
 }
 

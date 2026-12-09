@@ -68,7 +68,22 @@ struct HistoryView: View {
         // An app's own removal shows under its name, what it left behind as leftovers of it.
         let owner = record.name ?? record.bundleID ?? ""
         let title = record.source == .leftovers ? L("Leftovers of \(owner)") : owner
-        return HStack(spacing: 12) {
+        return VStack(alignment: .leading, spacing: 0) {
+            columns(record, title: title)
+            // Put back does not start them again; the app does when it is opened.
+            if !record.stoppedServices.isEmpty {
+                Label(L("Background services stay stopped until you open \(owner) again or log in again."), systemImage: "pause.circle.fill")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Theme.warning)
+                    .padding(.horizontal, Theme.rowInset)
+                    .padding(.bottom, 12)
+            }
+        }
+        .modifier(RowHover())
+    }
+
+    private func columns(_ record: RemovalRecord, title: String) -> some View {
+        HStack(spacing: 12) {
             Text(title)
                 .font(.system(size: 14, weight: .semibold))
                 .lineLimit(1)
@@ -93,6 +108,8 @@ struct HistoryView: View {
                         .secondaryActionStyle()
                         .disabled(!app.canPutBack(record))
                         .accessibilityLabel(L("Put \(title) back"))
+                } else if record.items.isEmpty {
+                    Text(L("Nothing was moved")).foregroundStyle(.secondary).lineLimit(1)
                 } else {
                     Text(L("No longer in the Trash")).foregroundStyle(.secondary).lineLimit(1)
                 }
@@ -101,7 +118,6 @@ struct HistoryView: View {
         }
         .padding(.horizontal, Theme.rowInset)
         .frame(height: 52)
-        .modifier(RowHover())
     }
 }
 

@@ -3,6 +3,19 @@ import Foundation
 /// Moves one item to the Trash and says where it ended up.
 public protocol Trashing: Sendable {
     func trash(_ url: URL) throws -> URL
+    /// Whether this user can move the item at all. Asked before an app's background
+    /// services are stopped, so a bundle that cannot move never loses them for nothing.
+    func canMove(_ url: URL) -> Bool
+}
+
+public extension Trashing {
+    /// Moving a folder to another folder needs write permission on the folder itself and on
+    /// the one it is in.
+    func canMove(_ url: URL) -> Bool {
+        let item = url.path(percentEncoded: false)
+        let parent = url.deletingLastPathComponent().path(percentEncoded: false)
+        return access(item, W_OK) == 0 && access(parent, W_OK) == 0
+    }
 }
 
 /// The Trash of macOS. The only way this app takes anything away from where it is.
@@ -90,6 +103,9 @@ public struct RemovalRecord: Codable, Identifiable, Hashable, Sendable {
     /// moment, also the ones that stayed. Leftovers in places that stand for app groups are
     /// only listed when they are in here.
     public var attached: [AttachedName]
+    /// The labels of the launchd jobs the removal stopped before the app's bundle moved.
+    /// Put back does not start them again: they start when the app is opened again.
+    public var stoppedServices: [String]
 
     public var size: Int64 { items.reduce(0) { $0 + $1.size } }
 
@@ -100,7 +116,8 @@ public struct RemovalRecord: Codable, Identifiable, Hashable, Sendable {
         bundleID: String?,
         items: [TrashedItem],
         source: Source = .app,
-        attached: [AttachedName] = []
+        attached: [AttachedName] = [],
+        stoppedServices: [String] = []
     ) {
         self.id = id
         self.date = date
@@ -109,11 +126,12 @@ public struct RemovalRecord: Codable, Identifiable, Hashable, Sendable {
         self.items = items
         self.source = source
         self.attached = attached
+        self.stoppedServices = stoppedServices
     }
 
-    /// Records written before `source` and `attached` existed still load: such a record is
-    /// the removal of an app when the app's bundle is among its items, and has nothing
-    /// attached.
+    /// Records written before `source`, `attached` and `stoppedServices` existed still load:
+    /// such a record is the removal of an app when the app's bundle is among its items, and
+    /// has nothing attached and nothing stopped.
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(UUID.self, forKey: .id)
@@ -124,6 +142,7 @@ public struct RemovalRecord: Codable, Identifiable, Hashable, Sendable {
         source = try values.decodeIfPresent(Source.self, forKey: .source)
             ?? (items.contains { $0.kind == .app } ? .app : .leftovers)
         attached = try values.decodeIfPresent([AttachedName].self, forKey: .attached) ?? []
+        stoppedServices = try values.decodeIfPresent([String].self, forKey: .stoppedServices) ?? []
     }
 
     /// Items that are still where the Trash put them, so they can be put back.
@@ -150,6 +169,8 @@ public struct RemovalOutcome: Sendable {
     /// Nil when nothing was moved.
     public var record: RemovalRecord?
     public var failures: [RemovalFailure]
+    /// The labels of the launchd jobs that were stopped, also when nothing moved after all.
+    public var stoppedServices: [String] = []
 }
 
 public struct PutBackFailure: Sendable {
@@ -181,10 +202,37 @@ public struct PutBackOutcome: Sendable {
 public struct RemovalEngine: Sendable {
     public let roots: ScanRoots
     public let trash: any Trashing
+    /// Stops the app's background services right before its bundle moves.
+    public let services: any ServiceStopping
+    /// Reads what runs right now. The context of a removal holds what ran when it was asked
+    /// for; this is read again right before the bundle moves, and after stopping services.
+    public let running: @Sendable () -> RunningSnapshot
+    /// How long, in seconds, the removal waits at most for the programs of stopped services
+    /// to end.
+    public let stopWait: TimeInterval
+    /// How long, in seconds, nothing may run from inside the bundle before it moves: two
+    /// quiet reads this far apart. A job that launchd starts again shows up in between.
+    public let quietWindow: TimeInterval
+    /// The path of the program a process runs, by its id. Tells which program a running
+    /// launchd job really runs.
+    public let programOfPID: @Sendable (Int32) -> String?
 
-    public init(roots: ScanRoots, trash: any Trashing = SystemTrash()) {
+    public init(
+        roots: ScanRoots,
+        trash: any Trashing = SystemTrash(),
+        services: any ServiceStopping,
+        running: @escaping @Sendable () -> RunningSnapshot,
+        stopWait: TimeInterval = 3,
+        quietWindow: TimeInterval = 0.5,
+        programOfPID: @escaping @Sendable (Int32) -> String?
+    ) {
         self.roots = roots
         self.trash = trash
+        self.services = services
+        self.running = running
+        self.stopWait = stopWait
+        self.quietWindow = quietWindow
+        self.programOfPID = programOfPID
     }
 
     /// Moves the items to the Trash. `app` is the app they belong to, nil for leftovers.
@@ -198,6 +246,12 @@ public struct RemovalEngine: Sendable {
     ///
     /// `attached` are the names of all Library items the rules tied to the app, kept in the
     /// record so that what stays behind can be recognised later.
+    ///
+    /// Right before the bundle moves, after every other check has passed, the app's launchd
+    /// jobs are stopped (`stopBackgroundServices`). Whatever runs from inside the bundle that
+    /// those jobs do not account for, a bundle this user cannot move, or something that still
+    /// runs afterwards refuses the whole removal. While the app's services run, a removal
+    /// without the bundle is refused: they still use its files.
     ///
     /// `progress` gets the record as it stands after every item that moved. Writing it down
     /// each time leaves a usable record when the app quits or crashes halfway.
@@ -217,9 +271,9 @@ public struct RemovalEngine: Sendable {
         let policy = SafetyPolicy(roots: roots, context: context)
         let ordered = items.filter { $0.kind == .app } + items.filter { $0.kind != .app }
 
-        func refuseAll(_ protection: Protection) -> RemovalOutcome {
+        func refuseAll(_ protection: Protection, stopped: [String] = []) -> RemovalOutcome {
             let refused = ordered.map { RemovalFailure(item: $0, reason: .refused(.appIsProtected(protection))) }
-            return RemovalOutcome(record: nil, failures: refused)
+            return RemovalOutcome(record: nil, failures: refused, stoppedServices: stopped)
         }
         // A protected app (running, part of macOS, marked by the user) loses nothing.
         var current = app
@@ -234,13 +288,43 @@ public struct RemovalEngine: Sendable {
         // place. Asked again later, the bundle in the Trash would pass for another copy.
         let offersLibraryItems = current.map(policy.offersLibraryItems) ?? false
 
+        func passes(_ item: RelatedItem) -> Bool {
+            do {
+                try policy.checkItem(item, of: current, offersLibraryItems: offersLibraryItems)
+                return true
+            } catch {
+                return false
+            }
+        }
+        // Background services are stopped only when the bundle is about to move: it is
+        // among the items and passes its own checks. A bundle that is refused leaves them be.
+        var stopped: [String] = []
+        if let current, let path = Paths.real(current.url) {
+            if let bundle = ordered.first(where: { $0.kind == .app }) {
+                if passes(bundle) {
+                    // Only launch agents in the user's Library that may go with the app are read.
+                    let agents = ordered.filter { $0.kind == .launchAgents && passes($0) }.map(\.url)
+                    let result = stopBackgroundServices(of: current, bundle: path, agents: agents, policy: policy)
+                    stopped = result.stopped
+                    if let refusal = result.refusal { return refuseAll(refusal, stopped: stopped) }
+                }
+            } else {
+                switch running().state(ofBundleAt: path, bundleID: current.bundleID?.lowercased()) {
+                case .open: return refuseAll(.running)
+                case .backgroundOnly: return refuseAll(.servicesRunning)
+                case .notRunning: break
+                }
+            }
+        }
+
         var record = RemovalRecord(
             date: now,
             name: name,
             bundleID: bundleID,
             items: [],
             source: app == nil ? .leftovers : .app,
-            attached: app == nil ? [] : attached
+            attached: app == nil ? [] : attached,
+            stoppedServices: stopped
         )
         var failures: [RemovalFailure] = []
         var bundleFailed = false
@@ -269,7 +353,64 @@ public struct RemovalEngine: Sendable {
                 bundleFailed = item.kind == .app
             }
         }
-        return RemovalOutcome(record: record.items.isEmpty ? nil : record, failures: failures)
+        return RemovalOutcome(record: record.items.isEmpty ? nil : record, failures: failures, stoppedServices: stopped)
+    }
+
+    /// Reads what runs now and refuses when the app itself is open. Otherwise it plans
+    /// before it stops anything (`StopPlan`): the app's jobs that launchd has loaded with a
+    /// program inside this bundle, whether they run right now or not. It refuses, still
+    /// without stopping anything, when something runs from inside the bundle that those jobs
+    /// do not start, or when this user cannot move the bundle.
+    ///
+    /// Then it stops the jobs and waits, up to `stopWait`, until two reads `quietWindow`
+    /// apart find nothing running from inside the bundle. Whatever still runs refuses.
+    ///
+    /// Every label asked to stop is reported as stopped unless launchd said it was not
+    /// loaded: a stop that failed may still have taken effect halfway.
+    private func stopBackgroundServices(
+        of app: InstalledApp,
+        bundle: String,
+        agents: [URL],
+        policy: SafetyPolicy
+    ) -> (stopped: [String], refusal: Protection?) {
+        let id = app.bundleID?.lowercased()
+        let now = running()
+        let state = now.state(ofBundleAt: bundle, bundleID: id)
+        if state == .open { return ([], .running) }
+        let candidates = ServiceLabels.labels(of: app, agents: agents, policy: policy)
+        let plan = StopPlan(
+            candidates: candidates, app: app, bundle: bundle, running: now,
+            services: services, policy: policy, programOfPID: programOfPID
+        )
+        if !plan.uncovered.isEmpty { return ([], .unstoppablePrograms(plan.uncovered)) }
+        guard !plan.labels.isEmpty || state == .backgroundOnly else { return ([], nil) }
+        guard trash.canMove(app.url) else { return ([], .needsAdministrator) }
+
+        var stopped: [String] = []
+        for label in plan.labels {
+            do {
+                if try services.stop(label: label) == .stopped { stopped.append(label) }
+            } catch {
+                stopped.append(label)
+            }
+        }
+        let poll = min(0.1, quietWindow)
+        let deadline = Date.now.addingTimeInterval(max(stopWait, quietWindow + poll))
+        var quietSince: Date?
+        while true {
+            switch running().state(ofBundleAt: bundle, bundleID: id) {
+            case .open:
+                return (stopped, .running)
+            case .backgroundOnly:
+                quietSince = nil
+            case .notRunning:
+                let since = quietSince ?? .now
+                if Date.now.timeIntervalSince(since) >= quietWindow { return (stopped, nil) }
+                quietSince = since
+            }
+            guard Date.now < deadline else { return (stopped, .servicesStillRunning) }
+            Thread.sleep(forTimeInterval: poll)
+        }
     }
 
     /// Moves the items of a removal from the Trash back to where they were.

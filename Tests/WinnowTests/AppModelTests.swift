@@ -143,15 +143,29 @@ struct Bench {
         running: RunningSnapshot = RunningSnapshot(),
         now: @escaping () -> Date = { .now },
         installedCopies: @escaping @Sendable (String) -> [URL]? = { _ in [] },
-        lastUsed: @escaping @Sendable (URL) -> Date? = { _ in nil }
+        lastUsed: @escaping @Sendable (URL) -> Date? = { _ in nil },
+        launchd: FakeLaunchd? = nil,
+        quit: @escaping (InstalledApp) -> Void = { _ in }
     ) -> AppModel {
-        AppModel(environment: AppEnvironment(
+        // A fake launchd is the stopper and, when given, also what runs.
+        let services = launchd ?? FakeLaunchd()
+        let fixed = running
+        let reader: @Sendable () -> RunningSnapshot
+        if let launchd {
+            reader = launchd.running
+        } else {
+            reader = { fixed }
+        }
+        return AppModel(environment: AppEnvironment(
             roots: box.roots,
             historyFile: historyFile,
             storage: storage,
             trash: trash ?? box.trash,
             installedCopies: installedCopies,
-            running: { running },
+            running: reader,
+            services: services,
+            programOfPID: services.programOfPID,
+            quit: quit,
             lastUsed: lastUsed,
             volume: { _ in (name: "Fake HD", total: 1000, available: 400) },
             now: now,
@@ -774,7 +788,7 @@ struct AppModelTests {
         let own = try #require(ProcessPaths.systemPath(getpid()))
         let real = try #require(realpath(own, nil))
         defer { free(real) }
-        #expect(live.running().paths.contains(String(cString: real)))
+        #expect(live.running().programPaths.contains(String(cString: real)))
     }
 
     @Test("undo only reaches removals of this session, not older ones from the history")

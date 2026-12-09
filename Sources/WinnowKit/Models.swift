@@ -144,6 +144,10 @@ public struct ScanRoots: Sendable, Hashable {
     /// volume that is not mounted right now is not gone.
     public var volumesFolder: URL
 
+    /// The Library of the Mac itself (`/Library`). What an app put there needs an
+    /// administrator to remove; Winnow only lists it (`AdminPartFinder`). Nil lists nothing.
+    public var macLibrary: URL?
+
     public var library: URL { home.appending(path: "Library", directoryHint: .isDirectory) }
 
     public init(
@@ -152,9 +156,11 @@ public struct ScanRoots: Sendable, Hashable {
         systemFolders: [URL],
         serviceFolders: [URL] = [],
         bundleFolders: [URL] = [],
-        volumesFolder: URL = URL(filePath: "/Volumes")
+        volumesFolder: URL = URL(filePath: "/Volumes"),
+        macLibrary: URL? = nil
     ) {
         self.volumesFolder = volumesFolder.standardizedFileURL
+        self.macLibrary = macLibrary?.standardizedFileURL
         self.home = home.standardizedFileURL
         self.applicationFolders = applicationFolders.map(\.standardizedFileURL)
         self.systemFolders = systemFolders.map(\.standardizedFileURL)

@@ -44,6 +44,11 @@ struct AppDetailView: View {
                 }
                 .groupedCard()
                 .padding(.horizontal, Theme.edge)
+                if !model.adminParts.isEmpty {
+                    AdminPartsSection(parts: model.adminParts)
+                        .padding(.horizontal, Theme.edge)
+                        .padding(.top, 20)
+                }
             }
         }
         .scrollDisabled(model.isLoading)
@@ -51,8 +56,20 @@ struct AppDetailView: View {
             VStack(spacing: 0) {
                 header
                 if !model.isLoading {
-                    if let notice {
+                    if model.protection == .running, model.isOpenHere {
+                        NoticeBlock(text: Protection.running.explanation(for: model.app.name)) {
+                            Button(L("Quit \(model.app.name)")) { app.quitOpenApp() }
+                                .secondaryActionStyle()
+                        }
+                        .padding(.horizontal, Theme.edge)
+                        .padding(.bottom, 12)
+                    } else if let notice {
                         NoticeBlock(text: notice)
+                            .padding(.horizontal, Theme.edge)
+                            .padding(.bottom, 12)
+                    }
+                    if model.protection == nil, model.runState == .backgroundOnly {
+                        NoticeBlock(text: L("\(model.app.name) has background services running. Winnow stops them before it moves the app to the Trash."))
                             .padding(.horizontal, Theme.edge)
                             .padding(.bottom, 12)
                     }
@@ -201,5 +218,49 @@ private struct PartRow: View {
         .contentShape(Rectangle())
         .onTapGesture { if !isLocked { isOn.toggle() } }
         .modifier(RowHover())
+    }
+}
+
+/// The app's parts in the Mac's own Library: listed so the user knows of them, never offered.
+private struct AdminPartsSection: View {
+    var parts: [AdminPart]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 4) {
+                Text(L("Needs an administrator"))
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                HelpTip(text: L("These parts are in the Library of this Mac, not in yours. Removing them needs an administrator, so Winnow does not touch them. The app's own uninstaller can remove them, or you can in Finder."))
+            }
+            .padding(.horizontal, Theme.rowInset)
+            VStack(spacing: 0) {
+                ForEach(Array(parts.enumerated()), id: \.element.id) { index, part in
+                    HStack(spacing: 12) {
+                        Text(part.url.lastPathComponent)
+                            .fontWeight(.semibold)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(width: 260, alignment: .leading)
+                        Text(Format.path(part.url))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .help(Format.path(part.url))
+                        Button(L("Show \(part.url.lastPathComponent) in Finder"), systemImage: "folder") { Reveal.inFinder([part.url]) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .frame(width: 28)
+                            .help(L("Show in Finder"))
+                    }
+                    .padding(.horizontal, Theme.rowInset)
+                    .frame(height: 44)
+                    .rowSeparator(leading: Theme.rowInset, isShown: index < parts.count - 1)
+                }
+            }
+            .groupedCard()
+        }
     }
 }

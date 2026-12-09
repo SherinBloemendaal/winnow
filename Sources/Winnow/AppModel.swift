@@ -66,6 +66,12 @@ final class DetailModel: Identifiable {
     var protection: Protection?
     /// Whether the app's files in the Library are offered, and if not, why.
     var offer = SafetyPolicy.LibraryOffer.offered
+    /// Whether the app itself is open, or only its background services run.
+    var runState = RunState.notRunning
+    /// Whether this very copy is the one that is open, so Quit can ask it to quit.
+    var isOpenHere = false
+    /// Its parts in the Mac's own Library. Listed only, never offered.
+    var adminParts: [AdminPart] = []
     var isLoading = true
 
     init(app: InstalledApp) {
@@ -137,7 +143,14 @@ struct AppEnvironment {
     var trash: any Trashing
     /// Every app with this identifier anywhere on this Mac; nil when that cannot be told.
     var installedCopies: @Sendable (String) -> [URL]?
-    var running: () -> RunningSnapshot
+    /// What runs right now. Also read off the main thread, right before a bundle moves.
+    var running: @Sendable () -> RunningSnapshot
+    /// Stops an app's launchd jobs right before its bundle moves.
+    var services: any ServiceStopping
+    /// The path of the program a process runs, by its id.
+    var programOfPID: @Sendable (Int32) -> String?
+    /// Asks the running copies of an app to quit, the way Quit in its menu does.
+    var quit: (InstalledApp) -> Void
     var lastUsed: @Sendable (URL) -> Date?
     var volume: @Sendable (URL) throws -> DiskSpace.VolumeFacts
     /// The time. Tests pass their own to let history records expire.
@@ -168,7 +181,8 @@ struct AppEnvironment {
                     macLibrary.appending(path: "LaunchAgents"),
                     macLibrary.appending(path: "LaunchDaemons"),
                 ],
-                bundleFolders: bundlePlaces.flatMap { [userLibrary.appending(path: $0), macLibrary.appending(path: $0)] }
+                bundleFolders: bundlePlaces.flatMap { [userLibrary.appending(path: $0), macLibrary.appending(path: $0)] },
+                macLibrary: macLibrary
             ),
             historyFile: URL.applicationSupportDirectory.appending(path: "Winnow/history.json"),
             storage: UserDefaults.standard,
@@ -183,6 +197,9 @@ struct AppEnvironment {
                     executablePaths: ProcessPaths.all()
                 )
             },
+            services: LaunchctlServices(),
+            programOfPID: ProcessPaths.systemPath,
+            quit: AppEnvironment.terminate,
             lastUsed: AppScanner.spotlightLastUsed,
             volume: DiskSpace.systemVolume,
             selfBundleID: Bundle.main.bundleIdentifier ?? AppInfo.bundleID,
@@ -192,6 +209,16 @@ struct AppEnvironment {
 }
 
 extension AppEnvironment {
+    /// Asks the running app with this very bundle to quit; a copy elsewhere is left alone.
+    /// Never forced: the app may ask to save first, or refuse.
+    static func terminate(_ app: InstalledApp) {
+        let path = app.url.resolvingSymlinksInPath().path(percentEncoded: false)
+        for running in NSWorkspace.shared.runningApplications
+        where running.bundleURL?.resolvingSymlinksInPath().path(percentEncoded: false) == path {
+            running.terminate()
+        }
+    }
+
     /// Launch Services knows every app on this Mac, wherever it is.
     static let launchServicesCopies: @Sendable (String) -> [URL]? = { id in
         var error: Unmanaged<CFError>?
@@ -449,9 +476,12 @@ final class AppModel {
         let policy = SafetyPolicy(roots: roots, context: context)
         let protection = policy.protection(of: app)
         let offer = policy.libraryOffer(for: app)
+        let runState = policy.runState(of: app)
+        let isOpenHere = policy.isOpenFromThisCopy(app)
         let finder = RelatedItemFinder(roots: roots)
+        let adminFinder = AdminPartFinder(roots: roots)
         let checked = settings.checkedKinds
-        let items = await FileWork.run { finder.items(for: app, context: context) }
+        let (items, adminParts) = await FileWork.run { (finder.items(for: app, context: context), adminFinder.parts(for: app, context: context)) }
         // The user may have closed the app or opened another one meanwhile. And what a
         // removal asks about or carries out never changes under it: the parts stay as they
         // were when it was asked for.
@@ -459,10 +489,22 @@ final class AppModel {
         let before = Set(model.items.map(\.url))
         let found = Set(items.map(\.url))
         let added = items.filter { !before.contains($0.url) && checked.contains($0.kind) }.map(\.url)
+        // An app that could not be removed before (it was open, say) starts as when it was
+        // opened: nothing could be checked then.
+        let wasLocked = model.protection != nil
         model.protection = protection
         model.offer = offer
+        model.runState = runState
+        model.isOpenHere = isOpenHere
+        model.adminParts = adminParts
         model.items = items
-        model.selection = protection == nil ? model.selection.intersection(found).union(added) : []
+        if protection != nil {
+            model.selection = []
+        } else if wasLocked {
+            model.selection = Set(items.filter { checked.contains($0.kind) }.map(\.url))
+        } else {
+            model.selection = model.selection.intersection(found).union(added)
+        }
     }
 
     private func scanLeftovers(generation: Int) async {
@@ -639,16 +681,41 @@ final class AppModel {
         let policy = SafetyPolicy(roots: roots, context: context)
         model.protection = policy.protection(of: app)
         model.offer = policy.libraryOffer(for: app)
+        model.runState = policy.runState(of: app)
+        model.isOpenHere = policy.isOpenFromThisCopy(app)
         removed = nil
         detail = model
         let finder = RelatedItemFinder(roots: roots)
+        let adminFinder = AdminPartFinder(roots: roots)
         let checked = settings.checkedKinds
-        let items = await FileWork.run { finder.items(for: app, context: context) }
+        let (items, adminParts) = await FileWork.run { (finder.items(for: app, context: context), adminFinder.parts(for: app, context: context)) }
         model.items = items
+        model.adminParts = adminParts
         model.selection = model.protection == nil
             ? Set(items.filter { checked.contains($0.kind) }.map(\.url))
             : []
         model.isLoading = false
+    }
+
+    /// The Quit button in the notice of an app that is open from this very copy: asks it to
+    /// quit, then reads its state again once it has, or after a few seconds when it has not
+    /// (it may be asking to save, or refuse).
+    @discardableResult
+    func quitOpenApp() -> Task<Void, Never>? {
+        guard let model = detail, model.protection == .running, model.isOpenHere else { return nil }
+        let app = model.app
+        environment.quit(app)
+        let running = environment.running
+        return Task {
+            for _ in 0..<20 {
+                let snapshot = running()
+                let policy = SafetyPolicy(roots: roots, context: SafetyContext(running: snapshot))
+                if !policy.isOpenFromThisCopy(app) { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            guard detail === model else { return }
+            await refresh()?.value
+        }
     }
 
     // MARK: - What the menus and buttons act on
@@ -753,16 +820,41 @@ final class AppModel {
     private func submit(_ target: PendingRemoval.Target, name: String?, count: Int, size: Int64) -> Task<Void, Never>? {
         let facts = L("\(Format.parts(count)), \(Format.bytes(size)). You can put everything back from History or from the Trash.")
         let unrecorded = L("\(Format.parts(count)), \(Format.bytes(size)). The history cannot be saved right now, so this removal will not be recorded. After you quit Winnow you can only put it back from the Trash yourself.")
+        var message = historyIsLocked ? unrecorded : facts
+        if let app = bundleToMove(target), freshRunState(of: app) == .backgroundOnly {
+            message += " " + L("Winnow first stops the background services of \(app.name). They stay stopped until you open \(app.name) again or log in again.")
+        }
         let request = PendingRemoval(
             target: target,
             title: name.map { L("Move \($0) to the Trash?") } ?? L("Move these leftovers to the Trash?"),
-            message: historyIsLocked ? unrecorded : facts
+            message: message
         )
         guard !settings.confirmBeforeRemoving, !historyIsLocked else {
             pending = request
             return nil
         }
         return remove(request)
+    }
+
+    /// The app whose bundle the removal would move, read from disk, or nil for none.
+    private func bundleToMove(_ target: PendingRemoval.Target) -> InstalledApp? {
+        switch target {
+        case .app(let model):
+            return model.selectedItems.contains { $0.kind == .app } ? model.app : nil
+        case .leftovers:
+            return nil
+        case .redo(let redo):
+            guard !redo.isLeftovers, let bundle = redo.items.first(where: { $0.kind == .app }) else { return nil }
+            return AppScanner(roots: roots, lastUsed: environment.lastUsed).app(at: bundle.url)
+        }
+    }
+
+    /// What of the app runs right now, read when a removal is asked for: services may have
+    /// started since its detail was opened. The open detail shows it too.
+    private func freshRunState(of app: InstalledApp) -> RunState {
+        let state = SafetyPolicy(roots: roots, context: SafetyContext(running: environment.running())).runState(of: app)
+        if let detail, detail.app.url == app.url { detail.runState = state }
+        return state
     }
 
     /// Carries out a removal the user agreed to.
@@ -825,7 +917,7 @@ final class AppModel {
         }
         let isLeftovers = jobs.contains { $0.app == nil }
 
-        let engine = RemovalEngine(roots: roots, trash: environment.trash)
+        let engine = RemovalEngine(roots: roots, trash: environment.trash, services: environment.services, running: environment.running, programOfPID: environment.programOfPID)
         // The history file is written after every item that moves, so a quit or crash halfway
         // still leaves a record to put things back with. A write that fails here shows up
         // when the whole history is saved below.
@@ -850,10 +942,17 @@ final class AppModel {
         redo = nil
         let records = outcomes.compactMap(\.record)
         history.insert(contentsOf: records, at: 0)
+        // Services that were stopped although nothing moved get a record of their own, with
+        // no items: History then still says they stay stopped.
+        let notes = zip(jobs, outcomes).compactMap { job, outcome -> RemovalRecord? in
+            guard outcome.record == nil, !outcome.stoppedServices.isEmpty else { return nil }
+            return RemovalRecord(date: environment.now(), name: job.name, bundleID: job.bundleID, items: [], stoppedServices: outcome.stoppedServices)
+        }
+        history.insert(contentsOf: notes, at: 0)
         sessionRemovals.append(contentsOf: records.map(\.id))
         if isLeftovers { sessionLeftoverRemovals.formUnion(records.map(\.id)) }
         saveHistory()
-        report(outcomes.flatMap(\.failures))
+        report(outcomes.flatMap(\.failures), stoppedWithoutRecord: outcomes.contains { $0.record == nil && !$0.stoppedServices.isEmpty } ? appName : nil)
         if !records.isEmpty {
             leftoverSelection.subtract(records.compactMap { $0.bundleID?.lowercased() })
             refreshDisk()
@@ -881,15 +980,18 @@ final class AppModel {
         return false
     }
 
-    private func report(_ failures: [RemovalFailure]) {
+    /// `stoppedWithoutRecord` is the name of an app whose background services were stopped
+    /// although nothing of it moved: no record in History says so, so the notice does.
+    private func report(_ failures: [RemovalFailure], stoppedWithoutRecord: String?) {
         guard !failures.isEmpty else { return }
         let lines = failures.prefix(8).map { failure in
             "\(Format.path(failure.item.url)): \(Self.explain(failure.reason))"
         }
         let more = failures.count > 8 ? ["\n" + L("And \(Format.count(failures.count - 8)) more.")] : []
+        let stopped = stoppedWithoutRecord.map { ["\n" + L("Background services stay stopped until you open \($0) again or log in again.")] } ?? []
         notice = Notice(
             title: failures.count == 1 ? L("1 part was not moved") : L("\(Format.count(failures.count)) parts were not moved"),
-            message: (lines + more).joined(separator: "\n")
+            message: (lines + more + stopped).joined(separator: "\n")
         )
     }
 
@@ -897,6 +999,10 @@ final class AppModel {
         switch reason {
         case .trashFailed(let message): message
         case .skipped: L("Left alone, because the app itself could not be moved.")
+        case .refused(.appIsProtected(.servicesStillRunning)): L("A program from inside the app kept running after Winnow stopped its background services.")
+        case .refused(.appIsProtected(.servicesRunning)): L("The app's background services still run and use this. Select the app itself too, so Winnow can stop them first.")
+        case .refused(.appIsProtected(.unstoppablePrograms(let programs))): L("Programs from inside the app run that Winnow cannot stop: \(programs.formatted(.list(type: .and))). Quit them first. Nothing was stopped.")
+        case .refused(.appIsProtected(.needsAdministrator)): L("The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved.")
         case .refused(.appIsProtected): L("The app is protected or open.")
         case .refused(.outsideAllowedLocations): L("Not in a place Winnow may remove from.")
         case .refused(.symbolicLink): L("A link to somewhere else, which Winnow never follows.")
@@ -922,7 +1028,7 @@ final class AppModel {
     private func restore(_ records: [RemovalRecord], keepForRedo: Bool) async {
         guard !isWorking else { return }
         isWorking = true
-        let engine = RemovalEngine(roots: roots, trash: environment.trash)
+        let engine = RemovalEngine(roots: roots, trash: environment.trash, services: environment.services, running: environment.running, programOfPID: environment.programOfPID)
         let outcomes = await FileWork.run { records.map { engine.putBack($0) } }
         for (record, outcome) in zip(records, outcomes) {
             history.removeAll { $0.id == record.id }

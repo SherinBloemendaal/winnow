@@ -48,13 +48,32 @@ public struct Sandbox: Sendable {
             systemFolders: [system],
             serviceFolders: [home.appending(path: "Library/LaunchAgents"), daemons],
             bundleFolders: [preferencePanes, helperTools],
-            volumesFolder: volumes
+            volumesFolder: volumes,
+            macLibrary: root.appending(path: "Library")
         )
     }
 
     public var library: URL { home.appending(path: "Library") }
     public var trash: FolderTrash { FolderTrash(folder: trashFolder) }
-    public var engine: RemovalEngine { RemovalEngine(roots: roots, trash: trash) }
+    /// A removal on a Mac where nothing runs.
+    public var engine: RemovalEngine { engine() }
+
+    /// A removal with its own launchd and process list. It waits up to `stopWait` seconds
+    /// for stopped programs to end, and wants `quietWindow` seconds without any.
+    public func engine(
+        launchd: FakeLaunchd = FakeLaunchd(),
+        trash: (any Trashing)? = nil,
+        stopWait: TimeInterval = 0,
+        quietWindow: TimeInterval = 0
+    ) -> RemovalEngine {
+        RemovalEngine(
+            roots: roots, trash: trash ?? self.trash, services: launchd, running: launchd.running,
+            stopWait: stopWait, quietWindow: quietWindow, programOfPID: launchd.programOfPID
+        )
+    }
+
+    /// The Mac's own Library (stands for /Library).
+    public var macLibrary: URL { root.appending(path: "Library") }
     public var scanner: AppScanner { AppScanner(roots: roots, lastUsed: { _ in nil }) }
 
     /// Makes an app bundle with an Info.plist and a small executable file.
@@ -162,7 +181,8 @@ extension SafetyPolicy {
     /// Why the removal refuses this item, or nil when it would let it go. Asked of the real
     /// removal, with a trash that takes nothing, so nothing moves.
     public func violation(_ item: RelatedItem, of app: InstalledApp?) -> SafetyViolation? {
-        let engine = RemovalEngine(roots: roots, trash: RefusingTrash())
+        let launchd = FakeLaunchd()
+        let engine = RemovalEngine(roots: roots, trash: RefusingTrash(), services: launchd, running: launchd.running, programOfPID: launchd.programOfPID)
         let outcome = engine.remove([item], of: app, name: app?.name, bundleID: app?.bundleID, context: context)
         guard case .refused(let violation) = outcome.failures.first?.reason else { return nil }
         return violation

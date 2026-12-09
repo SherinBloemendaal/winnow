@@ -21,7 +21,7 @@ struct CopyAndProcessTests {
         // A trash that is no Trash folder: asked again after the move, the bundle there
         // would be another copy of the app and the Library files would be refused.
         let bin = FolderTrash(folder: box.root.appending(path: "Bin"))
-        let engine = RemovalEngine(roots: box.roots, trash: ReportingTrash(inner: bin, report: whereabouts))
+        let engine = box.engine(trash: ReportingTrash(inner: bin, report: whereabouts))
 
         let outcome = engine.remove(items, of: app, name: app.name, bundleID: app.bundleID, context: context)
 
@@ -106,7 +106,7 @@ struct CopyAndProcessTests {
         #expect(ProcessPaths.systemPath(getpid())?.isEmpty == false)
     }
 
-    @Test("a program started from inside the bundle counts as the app running, whoever started it")
+    @Test("a program started from inside the bundle is a background service, whoever started it")
     func executableInsideBundle() throws {
         let box = try Sandbox()
         let app = try box.makeApp("Figma", id: "com.figma.Desktop")
@@ -115,13 +115,20 @@ struct CopyAndProcessTests {
         try Data("tool".utf8).write(to: helper)
         let paths = ProcessPaths.all(pids: { [7] }, path: { _ in helper.path })
         let context = box.context(apps: [app], running: RunningSnapshot(executablePaths: paths))
+        let policy = SafetyPolicy(roots: box.roots, context: context)
 
-        #expect(SafetyPolicy(roots: box.roots, context: context).protection(of: app) == .running)
-        let outcome = box.engine.remove([RelatedItem(url: app.url, kind: .app, size: 1)], of: app, name: app.name, bundleID: app.bundleID, context: context)
+        #expect(policy.protection(of: app) == nil)
+        #expect(policy.runState(of: app) == .backgroundOnly)
+        // No job of the app starts it: refused before anything stops, and nothing moves.
+        let launchd = FakeLaunchd()
+        launchd.keepRunning(helper)
+        let outcome = box.engine(launchd: launchd).remove([RelatedItem(url: app.url, kind: .app, size: 1)], of: app, name: app.name, bundleID: app.bundleID, context: context)
         #expect(outcome.record == nil)
+        #expect(outcome.failures.map(\.reason) == [.refused(.appIsProtected(.unstoppablePrograms(["Contents/Library/LaunchServices/com.figma.agent"])))])
+        #expect(launchd.stopped.isEmpty)
         #expect(box.exists(app.url))
         let elsewhere = box.context(apps: [app], running: RunningSnapshot(executablePaths: ["/usr/bin/true"]))
-        #expect(SafetyPolicy(roots: box.roots, context: elsewhere).protection(of: app) == nil)
+        #expect(SafetyPolicy(roots: box.roots, context: elsewhere).runState(of: app) == .notRunning)
     }
 }
 

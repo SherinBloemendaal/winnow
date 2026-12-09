@@ -3,20 +3,44 @@ import Foundation
 /// What is running, read once at the moment of a check.
 public struct RunningSnapshot: Sendable {
     var bundleIDs: Set<String>
-    /// Real paths of the bundles of running apps and of the executables of all processes.
-    var paths: Set<String>
+    /// Real paths of the bundles of running apps.
+    var applicationPaths: Set<String>
+    /// Real paths of the executables of all processes.
+    var programPaths: Set<String>
 
     /// `executablePaths` are the programs of every process (`ProcessPaths.all()`), so that a
-    /// helper that launchd started from inside a bundle counts as that app running.
+    /// helper that launchd started from inside a bundle is seen too.
     public init(
         bundleIDs: some Sequence<String> = [String](),
         bundleURLs: some Sequence<URL> = [URL](),
         executablePaths: some Sequence<String> = [String]()
     ) {
         self.bundleIDs = Set(bundleIDs.map { $0.lowercased() })
-        paths = Set(bundleURLs.map { Paths.real($0) ?? $0.standardizedFileURL.path(percentEncoded: false) })
-        paths.formUnion(executablePaths.map { Paths.real(URL(filePath: $0)) ?? $0 })
+        applicationPaths = Set(bundleURLs.map { Paths.real($0) ?? $0.standardizedFileURL.path(percentEncoded: false) })
+        programPaths = Set(executablePaths.map { Paths.real(URL(filePath: $0)) ?? $0 })
     }
+
+    /// What of the app with the bundle at this real path runs. `bundleID` is lowercased.
+    ///
+    /// The app is open when a running app has this bundle or this identifier. Anything else
+    /// that runs from inside the bundle (a launch agent, a login item, a helper) is a
+    /// background service: the app itself is not open.
+    func state(ofBundleAt path: String, bundleID: String?) -> RunState {
+        if applicationPaths.contains(path) { return .open }
+        if let bundleID, bundleIDs.contains(bundleID) { return .open }
+        let inside = applicationPaths.union(programPaths).contains { Paths.isInside($0, path) }
+        return inside ? .backgroundOnly : .notRunning
+    }
+}
+
+/// What of an app runs at the moment of a check.
+public enum RunState: Equatable, Sendable {
+    case notRunning
+    /// The app itself is open. Nothing of it can be removed until it quits.
+    case open
+    /// The app is not open, but programs from inside its bundle run: launch agents, login
+    /// items, helpers. The removal stops them right before the bundle moves.
+    case backgroundOnly
 }
 
 /// Everything outside the file system that decides what may be removed.
@@ -106,7 +130,19 @@ public enum Protection: Error, Equatable, Sendable {
     case insideAnotherApp
     case appleProtected
     case winnowItself
+    /// The app itself is open.
     case running
+    /// Programs from inside the bundle still ran after the removal stopped the app's
+    /// background services. Only the removal itself refuses for this, as for the cases below.
+    case servicesStillRunning
+    /// The app's background services run, and the removal does not take the bundle: they
+    /// are not stopped then, and still use the app's files.
+    case servicesRunning
+    /// Programs run from inside the bundle that no launchd job of the app starts, so they
+    /// cannot be stopped. Their paths inside the bundle.
+    case unstoppablePrograms([String])
+    /// This user may not move the bundle (it belongs to the system): an administrator has to.
+    case needsAdministrator
     case userProtected
     /// Whether macOS itself carries an app with this identifier could not be found out.
     case lookupFailed
@@ -187,13 +223,24 @@ public struct SafetyPolicy: Sendable {
         }
         if let id, id == context.selfBundleID { return .winnowItself }
         if let own = context.selfURL, Paths.real(own) == path { return .winnowItself }
-        // A login item, helper or agent that runs from inside the bundle means the app is
-        // running, whoever started it.
-        if context.running.paths.contains(where: { $0 == path || Paths.isInside($0, path) }) { return .running }
-        if let id, context.running.bundleIDs.contains(id) { return .running }
+        // Only the app itself being open refuses here. Its background services do not: the
+        // removal stops them right before the bundle moves.
+        if context.running.state(ofBundleAt: path, bundleID: id) == .open { return .running }
         if context.protectedPaths.contains(path) { return .userProtected }
         if let id, context.protectedBundleIDs.contains(id) { return .userProtected }
         return nil
+    }
+
+    /// What of the app runs, by the snapshot in the context.
+    public func runState(of app: InstalledApp) -> RunState {
+        guard let path = Paths.real(app.url) else { return .notRunning }
+        return context.running.state(ofBundleAt: path, bundleID: app.bundleID?.lowercased())
+    }
+
+    /// Whether a running app has this very bundle, not another copy with the same identifier.
+    public func isOpenFromThisCopy(_ app: InstalledApp) -> Bool {
+        guard let path = Paths.real(app.url) else { return false }
+        return context.running.applicationPaths.contains(path)
     }
 
     /// Whether the app's files in the Library may be offered, and if not, why.
@@ -266,7 +313,13 @@ public struct SafetyPolicy: Sendable {
     /// Whether a name in a location is built from this identifier and no app with a longer
     /// identifier has a better claim to it.
     func owns(_ name: String, rule: LocationRule, bundleID: String) -> Bool {
-        switch MatchRules.match(name: name, bundleID: bundleID, rule: rule) {
+        claims(MatchRules.match(name: name, bundleID: bundleID, rule: rule), bundleID: bundleID)
+    }
+
+    /// Whether a name that fits this identifier in the way `match` says belongs to it: no app
+    /// with a longer identifier has a better claim to it.
+    func claims(_ match: MatchRules.Match?, bundleID: String) -> Bool {
+        switch match {
         case nil:
             return false
         case .exact:

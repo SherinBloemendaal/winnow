@@ -1,6 +1,22 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hoort bij het systeem, dus alleen een beheerder kan het naar de prullenbak verplaatsen. Winnow heeft alles gelaten zoals het was."
+          }
+        }
+      }
+    },
     "%@ files": {
       "localizations": {
         "en": {
@@ -13,6 +29,38 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bestanden"
+          }
+        }
+      }
+    },
+    "%@ has background services running that use its files. Select %@ itself too, so Winnow can stop them first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has background services running that use its files. Select %@ itself too, so Winnow can stop them first."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ heeft achtergrondprocessen draaien die de bestanden gebruiken. Selecteer ook %2$@ zelf, zodat Winnow ze eerst kan stoppen."
+          }
+        }
+      }
+    },
+    "%@ has background services running. Winnow stops them before it moves the app to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has background services running. Winnow stops them before it moves the app to the Trash."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ heeft achtergrondprocessen draaien. Winnow stopt ze voordat de app naar de prullenbak gaat."
           }
         }
       }
@@ -513,6 +561,38 @@
         }
       }
     },
+    "A program from inside %@ kept running after Winnow stopped its background services, so nothing was moved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A program from inside %@ kept running after Winnow stopped its background services, so nothing was moved."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een programma uit %@ bleef draaien nadat Winnow de achtergrondprocessen had gestopt, dus er is niets verplaatst."
+          }
+        }
+      }
+    },
+    "A program from inside the app kept running after Winnow stopped its background services.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A program from inside the app kept running after Winnow stopped its background services."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Een programma uit de app bleef draaien nadat Winnow de achtergrondprocessen had gestopt."
+          }
+        }
+      }
+    },
     "Access": {
       "localizations": {
         "en": {
@@ -765,6 +845,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Achtergrondproces"
+          }
+        }
+      }
+    },
+    "Background services stay stopped until you open %@ again or log in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Background services stay stopped until you open %@ again or log in again."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achtergrondprocessen blijven gestopt tot je %@ weer opent of opnieuw inlogt."
           }
         }
       }
@@ -1905,6 +2001,22 @@
         }
       }
     },
+    "Needs an administrator": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Needs an administrator"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vereist een beheerder"
+          }
+        }
+      }
+    },
     "Never": {
       "localizations": {
         "en": {
@@ -2145,6 +2257,22 @@
         }
       }
     },
+    "Nothing was moved": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nothing was moved"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er is niets verplaatst"
+          }
+        }
+      }
+    },
     "OK": {
       "localizations": {
         "en": {
@@ -2305,6 +2433,38 @@
         }
       }
     },
+    "Programs from inside %@ run that Winnow cannot stop: %@. Quit them first, then try again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programs from inside %@ run that Winnow cannot stop: %@. Quit them first, then try again."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er draaien programma’s uit %1$@ die Winnow niet kan stoppen: %2$@. Stop ze eerst en probeer het dan opnieuw."
+          }
+        }
+      }
+    },
+    "Programs from inside the app run that Winnow cannot stop: %@. Quit them first. Nothing was stopped.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Programs from inside the app run that Winnow cannot stop: %@. Quit them first. Nothing was stopped."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er draaien programma’s uit de app die Winnow niet kan stoppen: %@. Stop ze eerst. Er is niets gestopt."
+          }
+        }
+      }
+    },
     "Protect": {
       "localizations": {
         "en": {
@@ -2381,6 +2541,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zet terug"
+          }
+        }
+      }
+    },
+    "Quit %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop %@"
           }
         }
       }
@@ -2753,6 +2929,22 @@
         }
       }
     },
+    "The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De app hoort bij het systeem, dus alleen een beheerder kan hem verplaatsen. Er is niets gestopt of verplaatst."
+          }
+        }
+      }
+    },
     "The app is protected or open.": {
       "localizations": {
         "en": {
@@ -2765,6 +2957,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "De app is beschermd of geopend."
+          }
+        }
+      }
+    },
+    "The app's background services still run and use this. Select the app itself too, so Winnow can stop them first.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app's background services still run and use this. Select the app itself too, so Winnow can stop them first."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De achtergrondprocessen van de app draaien nog en gebruiken dit. Selecteer ook de app zelf, zodat Winnow ze eerst kan stoppen."
           }
         }
       }
@@ -2861,6 +3069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "De plek waar het vandaan kwam is geen plek waar Winnow dingen naar terugzet, dus het is met rust gelaten."
+          }
+        }
+      }
+    },
+    "These parts are in the Library of this Mac, not in yours. Removing them needs an administrator, so Winnow does not touch them. The app's own uninstaller can remove them, or you can in Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These parts are in the Library of this Mac, not in yours. Removing them needs an administrator, so Winnow does not touch them. The app's own uninstaller can remove them, or you can in Finder."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deze onderdelen staan in de Bibliotheek van deze Mac, niet in die van jou. Voor het verwijderen is een beheerder nodig, dus Winnow blijft eraf. Het verwijderprogramma van de app kan ze verwijderen, of je doet het zelf in Finder."
           }
         }
       }
@@ -3159,6 +3383,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Winnow kon niet nagaan of er nog een kopie van %@ op deze Mac staat, dus alleen de app zelf wordt aangeboden."
+          }
+        }
+      }
+    },
+    "Winnow first stops the background services of %@. They stay stopped until you open %@ again or log in again.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow first stops the background services of %@. They stay stopped until you open %@ again or log in again."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow stopt eerst de achtergrondprocessen van %1$@. Ze blijven gestopt tot je %2$@ weer opent of opnieuw inlogt."
           }
         }
       }
