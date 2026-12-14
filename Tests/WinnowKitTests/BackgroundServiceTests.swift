@@ -210,20 +210,9 @@ struct RunStateTests {
         for item in items { #expect(box.exists(item.url)) }
     }
 
-    @Test("a bundle this user cannot move refuses before anything stops, and nothing moves")
-    func immovableBundle() throws {
+    @Test("whether this user can move a bundle is read from its permissions")
+    func canMoveReadsPermissions() throws {
         let box = try Sandbox()
-        let service = try box.serviceApp()
-        let app = service.app
-        let launchd = box.launchd(running: service)
-        let context = box.context(apps: [app], running: launchd.snapshot())
-
-        let outcome = box.engine(launchd: launchd, trash: ImmovableTrash()).remove(service.items, of: app, name: app.name, bundleID: app.bundleID, context: context)
-
-        #expect(launchd.stopped.isEmpty)
-        #expect(outcome.stoppedServices.isEmpty)
-        #expect(outcome.failures.map(\.reason) == Array(repeating: .refused(.appIsProtected(.needsAdministrator)), count: 3))
-        for item in service.items { #expect(box.exists(item.url)) }
         // The real check reads permissions: a folder without write permission cannot move.
         let locked = box.root.appending(path: "Locked/Thing.app")
         try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
@@ -435,6 +424,8 @@ struct RunStateTests {
 
         #expect(outcome.failures.isEmpty)
         #expect(log.events == [
+            "plan com.figma.Desktop.agent",
+            "plan com.figma.Desktop.respawn",
             "stop com.figma.Desktop.agent",
             "stop com.figma.Desktop.respawn",
             "trash Figma.app",

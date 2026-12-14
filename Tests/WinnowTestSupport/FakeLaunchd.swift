@@ -112,7 +112,8 @@ public final class FakeLaunchd: ServiceStopping, @unchecked Sendable {
     public var stopped: [String] { lock.withLock { stops } }
 
     public func job(label: String) throws -> LoadedJob? {
-        lock.withLock { loaded[label]?.record }
+        log?.add("plan \(label)")
+        return lock.withLock { loaded[label]?.record }
     }
 
     public func stop(label: String) throws -> ServiceStop {
@@ -165,13 +166,106 @@ public struct LoggingTrash: Trashing {
 }
 
 /// A trash for a bundle this user may not move, as one owned by the system: it says so up
-/// front, and refuses the move.
+/// front, and refuses the move. With `inner` it hands every move to that trash, as the Library
+/// items of such an app, which this user may move.
 public struct ImmovableTrash: Trashing {
-    public init() {}
+    public let inner: (any Trashing)?
+
+    public init(inner: (any Trashing)? = nil) {
+        self.inner = inner
+    }
 
     public func canMove(_ url: URL) -> Bool { false }
 
     public func trash(_ url: URL) throws -> URL {
-        throw CocoaError(.fileWriteNoPermission)
+        guard let inner else { throw CocoaError(.fileWriteNoPermission) }
+        return try inner.trash(url)
+    }
+}
+
+/// Finder on a fake Mac, moving with an administrator's password. Each call is written into
+/// the log; what it does is set per direction. As Finder does, it moves an item to the top level
+/// of the trash folder. No real Apple Event is ever sent.
+public final class FakePrivilegedTrash: PrivilegedTrashing, @unchecked Sendable {
+    public enum Answer: Sendable {
+        /// To the trash folder, or back into the folder asked for under the item's name, and
+        /// reports that place.
+        case moves
+        case refuses(PrivilegedMoveError)
+        /// Moves the item to this place and reports it.
+        case movesTo(URL)
+        /// Moves as `moves`, but reports this place instead.
+        case movesReporting(URL)
+        /// Moves the item (to this place, or as `moves` when nil), then throws this error, as a
+        /// reply that came too late or a question for the new place that failed.
+        case movesThenFails(URL?, PrivilegedMoveError)
+    }
+
+    private let lock = NSLock()
+    private let folder: URL
+    private let log: EventLog?
+    private let trashAnswer: Answer
+    private let putBackAnswer: Answer
+    private var trashCalls: [URL] = []
+    private var putBackCalls: [URL] = []
+
+    /// `folder` is the trash folder of the fake Mac.
+    public init(folder: URL, log: EventLog? = nil, trash: Answer = .moves, putBack: Answer = .moves) {
+        self.folder = folder
+        self.log = log
+        trashAnswer = trash
+        putBackAnswer = putBack
+    }
+
+    /// The items it was asked to move to the trash, in order, by the path it was given.
+    public var trashed: [URL] { lock.withLock { trashCalls } }
+    /// The items it was asked to put back, in order, by the path it was given.
+    public var putBack: [URL] { lock.withLock { putBackCalls } }
+
+    public func trash(_ url: URL) throws(PrivilegedMoveError) -> URL {
+        log?.add("administrator trash \(url.lastPathComponent)")
+        lock.withLock { trashCalls.append(url) }
+        return try answer(trashAnswer, moving: url, normally: Self.free(folder.appending(path: url.lastPathComponent)))
+    }
+
+    public func putBack(_ trashed: URL, into folder: URL) throws(PrivilegedMoveError) -> URL {
+        log?.add("administrator put back \(trashed.lastPathComponent)")
+        lock.withLock { putBackCalls.append(trashed) }
+        return try answer(putBackAnswer, moving: trashed, normally: folder.appending(path: trashed.lastPathComponent))
+    }
+
+    private func answer(_ answer: Answer, moving url: URL, normally place: URL) throws(PrivilegedMoveError) -> URL {
+        switch answer {
+        case .moves:
+            return try Self.move(url, to: place)
+        case .refuses(let error):
+            throw error
+        case .movesTo(let other):
+            return try Self.move(url, to: other)
+        case .movesReporting(let reported):
+            _ = try Self.move(url, to: place)
+            return reported
+        case .movesThenFails(let other, let error):
+            _ = try Self.move(url, to: other ?? place)
+            throw error
+        }
+    }
+
+    /// The place, or one with " 2" added to its name when that is taken, as the Trash does.
+    private static func free(_ place: URL) -> URL {
+        guard FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) else { return place }
+        let stem = place.deletingPathExtension().lastPathComponent + " 2"
+        let name = place.pathExtension.isEmpty ? stem : stem + "." + place.pathExtension
+        return place.deletingLastPathComponent().appending(path: name)
+    }
+
+    private static func move(_ url: URL, to place: URL) throws(PrivilegedMoveError) -> URL {
+        do {
+            try FileManager.default.createDirectory(at: place.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.moveItem(at: url, to: place)
+            return place
+        } catch {
+            throw .failed(error.localizedDescription)
+        }
     }
 }

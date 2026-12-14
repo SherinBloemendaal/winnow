@@ -141,8 +141,6 @@ public enum Protection: Error, Equatable, Sendable {
     /// Programs run from inside the bundle that no launchd job of the app starts, so they
     /// cannot be stopped. Their paths inside the bundle.
     case unstoppablePrograms([String])
-    /// This user may not move the bundle (it belongs to the system): an administrator has to.
-    case needsAdministrator
     case userProtected
     /// Whether macOS itself carries an app with this identifier could not be found out.
     case lookupFailed
@@ -295,15 +293,36 @@ public struct SafetyPolicy: Sendable {
     }
 
     /// True when the path lies inside a Trash folder of this user: `.Trash` in the home
-    /// folder, or `.Trashes/<user id>` at the top of another volume. A folder that is merely
-    /// named like one somewhere else does not count.
+    /// folder, or `.Trashes/<user id>` at the top of the boot volume or of another volume. A
+    /// folder that is merely named like one somewhere else does not count.
     func isInUserTrash(_ url: URL) -> Bool {
         let path = Paths.resolved(url)
         if Paths.isInside(path, Paths.resolved(roots.home) + "/.Trash") { return true }
+        if Paths.isInside(path, Paths.resolved(bootTrash)) { return true }
         let volumes = Paths.resolved(roots.volumesFolder)
         guard Paths.isInside(path, volumes) else { return false }
         let parts = path.dropFirst(volumes.count).split(separator: "/")
         return parts.count >= 4 && parts[1] == ".Trashes" && parts[2] == String(getuid())
+    }
+
+    /// The boot volume's Trash folder of this user.
+    private var bootTrash: URL { roots.bootVolume.appending(path: ".Trashes/\(getuid())") }
+
+    /// The item with this identity at the top level of one of this user's Trash folders: the
+    /// home folder's, the boot volume's and those of the mounted volumes. Nil when none has it.
+    func findInUserTrash(_ identity: FileIdentity) -> URL? {
+        let files = FileManager.default
+        let volumes = (try? files.contentsOfDirectory(at: roots.volumesFolder, includingPropertiesForKeys: nil, options: [])) ?? []
+        let folders = [roots.home.appending(path: ".Trash"), bootTrash]
+            + volumes.map { $0.appending(path: ".Trashes/\(getuid())") }
+        for folder in folders {
+            let entries = (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [])) ?? []
+            if let entry = entries.first(where: { FileIdentity(of: $0) == identity }) {
+                let found = folder.appending(path: entry.lastPathComponent)
+                if isInUserTrash(found) { return found }
+            }
+        }
+        return nil
     }
 
     public func offersLibraryItems(for app: InstalledApp) -> Bool {

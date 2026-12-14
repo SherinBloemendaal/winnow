@@ -140,6 +140,7 @@ struct Bench {
 
     func model(
         trash: (any Trashing)? = nil,
+        privileged: (any PrivilegedTrashing)? = nil,
         running: RunningSnapshot = RunningSnapshot(),
         now: @escaping () -> Date = { .now },
         installedCopies: @escaping @Sendable (String) -> [URL]? = { _ in [] },
@@ -161,6 +162,7 @@ struct Bench {
             historyFile: historyFile,
             storage: storage,
             trash: trash ?? box.trash,
+            privilegedTrash: privileged ?? box.privilegedTrash,
             installedCopies: installedCopies,
             running: reader,
             services: services,

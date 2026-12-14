@@ -167,6 +167,10 @@ jobs:
           test -x "${app}/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" || { echo "No Sparkle.framework in ${app}" >&2; exit 1; }
           built="$(plutil -extract CFBundleShortVersionString raw "${app}/Contents/Info.plist")"
           [ "${built}" = "${VERSION}" ] || { echo "${app} is version ${built}, not ${VERSION}" >&2; exit 1; }
+          # Without this entitlement the hardened runtime refuses the Apple Events that ask Finder to move an app
+          # that belongs to the system.
+          entitlements="$(codesign -d --entitlements - --xml "${app}" 2>/dev/null)"
+          grep -q "com.apple.security.automation.apple-events" <<< "${entitlements}" || { echo "${app} lacks com.apple.security.automation.apple-events" >&2; exit 1; }
 
       - name: Build DMG
         env:

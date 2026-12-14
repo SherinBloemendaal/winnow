@@ -73,6 +73,11 @@ struct AppDetailView: View {
                             .padding(.horizontal, Theme.edge)
                             .padding(.bottom, 12)
                     }
+                    if model.protection == nil, model.needsAdministrator {
+                        NoticeBlock(text: L("\(model.app.name) belongs to the system. When you move it to the Trash, macOS asks for an administrator password."))
+                            .padding(.horizontal, Theme.edge)
+                            .padding(.bottom, 12)
+                    }
                     HStack(spacing: 12) {
                         Color.clear.frame(width: 28, height: 1)
                         ColumnTitle(L("Kind")).frame(width: 170, alignment: .leading)

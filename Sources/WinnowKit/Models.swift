@@ -144,6 +144,10 @@ public struct ScanRoots: Sendable, Hashable {
     /// volume that is not mounted right now is not gone.
     public var volumesFolder: URL
 
+    /// The top of the volume macOS started from (`/`). Its Trash for items from outside the
+    /// home folder's volume is `.Trashes/<user id>` there.
+    public var bootVolume: URL
+
     /// The Library of the Mac itself (`/Library`). What an app put there needs an
     /// administrator to remove; Winnow only lists it (`AdminPartFinder`). Nil lists nothing.
     public var macLibrary: URL?
@@ -157,9 +161,11 @@ public struct ScanRoots: Sendable, Hashable {
         serviceFolders: [URL] = [],
         bundleFolders: [URL] = [],
         volumesFolder: URL = URL(filePath: "/Volumes"),
+        bootVolume: URL = URL(filePath: "/"),
         macLibrary: URL? = nil
     ) {
         self.volumesFolder = volumesFolder.standardizedFileURL
+        self.bootVolume = bootVolume.standardizedFileURL
         self.macLibrary = macLibrary?.standardizedFileURL
         self.home = home.standardizedFileURL
         self.applicationFolders = applicationFolders.map(\.standardizedFileURL)

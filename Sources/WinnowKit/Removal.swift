@@ -72,16 +72,32 @@ public struct TrashedItem: Codable, Hashable, Sendable {
     public var trashed: URL
     public var kind: ItemKind
     public var size: Int64
-    /// The file as it lay in the Trash right after the move. Put back only moves the item at
-    /// `trashed` when it is still this one.
+    /// The file as it lay in the Trash right after the move, or for an item an administrator
+    /// moved, as it was read right before the move. Put back only moves the item at `trashed`
+    /// when it is still this one.
     public var identity: FileIdentity?
+    /// Whether macOS moved it with an administrator's password (`PrivilegedTrashing`), as an
+    /// app that belongs to the system. Putting it back needs an administrator too.
+    public var byAdministrator: Bool
 
-    public init(original: URL, trashed: URL, kind: ItemKind, size: Int64, identity: FileIdentity?) {
+    public init(original: URL, trashed: URL, kind: ItemKind, size: Int64, identity: FileIdentity?, byAdministrator: Bool = false) {
         self.original = original
         self.trashed = trashed
         self.kind = kind
         self.size = size
         self.identity = identity
+        self.byAdministrator = byAdministrator
+    }
+
+    /// Items written before `byAdministrator` existed still load: this user moved them.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        original = try values.decode(URL.self, forKey: .original)
+        trashed = try values.decode(URL.self, forKey: .trashed)
+        kind = try values.decode(ItemKind.self, forKey: .kind)
+        size = try values.decode(Int64.self, forKey: .size)
+        identity = try values.decodeIfPresent(FileIdentity.self, forKey: .identity)
+        byAdministrator = try values.decodeIfPresent(Bool.self, forKey: .byAdministrator) ?? false
     }
 }
 
@@ -108,6 +124,10 @@ public struct RemovalRecord: Codable, Identifiable, Hashable, Sendable {
     public var stoppedServices: [String]
 
     public var size: Int64 { items.reduce(0) { $0 + $1.size } }
+
+    /// Whether an administrator's password moved any of its items, as an app that belongs to
+    /// the system.
+    public var movedWithAdministrator: Bool { items.contains(where: \.byAdministrator) }
 
     public init(
         id: UUID = UUID(),
@@ -157,6 +177,8 @@ public struct RemovalFailure: Sendable {
         case refused(SafetyViolation)
         /// The Trash did not take it; the system's message.
         case trashFailed(String)
+        /// The app's bundle needed an administrator, and macOS did not move it as asked.
+        case administratorMove(PrivilegedMoveError)
         /// Not tried, because the app's bundle could not be moved.
         case skipped
     }
@@ -184,6 +206,11 @@ public struct PutBackFailure: Sendable {
         case originalPlaceNotAllowed
         /// Something else is now at the original place; it is never overwritten.
         case originalPlaceTaken
+        /// An item an administrator moved has another name in the Trash than at its original
+        /// place. Finder moves it back under the name it has, so it is left alone.
+        case renamedInTrash
+        /// An item an administrator moved, and macOS did not move it back as asked.
+        case administratorMove(PrivilegedMoveError)
         case moveFailed(String)
     }
 
@@ -202,6 +229,9 @@ public struct PutBackOutcome: Sendable {
 public struct RemovalEngine: Sendable {
     public let roots: ScanRoots
     public let trash: any Trashing
+    /// Moves the app's bundle when this user may not (`Trashing.canMove`), and puts it back.
+    /// Never used for anything else.
+    public let privileged: any PrivilegedTrashing
     /// Stops the app's background services right before its bundle moves.
     public let services: any ServiceStopping
     /// Reads what runs right now. The context of a removal holds what ran when it was asked
@@ -220,6 +250,7 @@ public struct RemovalEngine: Sendable {
     public init(
         roots: ScanRoots,
         trash: any Trashing = SystemTrash(),
+        privileged: any PrivilegedTrashing,
         services: any ServiceStopping,
         running: @escaping @Sendable () -> RunningSnapshot,
         stopWait: TimeInterval = 3,
@@ -228,6 +259,7 @@ public struct RemovalEngine: Sendable {
     ) {
         self.roots = roots
         self.trash = trash
+        self.privileged = privileged
         self.services = services
         self.running = running
         self.stopWait = stopWait
@@ -242,15 +274,18 @@ public struct RemovalEngine: Sendable {
     /// the safety rules right before it moves.
     ///
     /// The app's bundle goes first. When it cannot be moved nothing else is touched, so an
-    /// app that stays never loses its files.
+    /// app that stays never loses its files. A bundle this user may not move (one that belongs
+    /// to the system) goes through `privileged`, so macOS asks for an administrator password;
+    /// it then has to land in a Trash folder of this user, or it counts as not moved. The
+    /// Library items always go through `trash`.
     ///
     /// `attached` are the names of all Library items the rules tied to the app, kept in the
     /// record so that what stays behind can be recognised later.
     ///
     /// Right before the bundle moves, after every other check has passed, the app's launchd
     /// jobs are stopped (`stopBackgroundServices`). Whatever runs from inside the bundle that
-    /// those jobs do not account for, a bundle this user cannot move, or something that still
-    /// runs afterwards refuses the whole removal. While the app's services run, a removal
+    /// those jobs do not account for, or something that still runs afterwards, refuses the
+    /// whole removal. While the app's services run, a removal
     /// without the bundle is refused: they still use its files.
     ///
     /// `progress` gets the record as it stands after every item that moved. Writing it down
@@ -336,18 +371,26 @@ public struct RemovalEngine: Sendable {
             }
             do {
                 try policy.checkItem(item, of: current, offersLibraryItems: offersLibraryItems)
-                let destination = try trash.trash(item.url)
-                record.items.append(TrashedItem(
-                    original: item.url,
-                    trashed: destination,
-                    kind: item.kind,
-                    size: item.size,
-                    identity: FileIdentity(of: destination)
-                ))
+                if item.kind == .app, !trash.canMove(item.url) {
+                    let moved = try trashAsAdministrator(item, policy: policy)
+                    record.items.append(moved)
+                } else {
+                    let destination = try trash.trash(item.url)
+                    record.items.append(TrashedItem(
+                        original: item.url,
+                        trashed: destination,
+                        kind: item.kind,
+                        size: item.size,
+                        identity: FileIdentity(of: destination)
+                    ))
+                }
                 progress?(record)
             } catch let violation as SafetyViolation {
                 failures.append(RemovalFailure(item: item, reason: .refused(violation)))
                 bundleFailed = item.kind == .app
+            } catch let refusal as PrivilegedMoveError {
+                failures.append(RemovalFailure(item: item, reason: .administratorMove(refusal)))
+                bundleFailed = true
             } catch {
                 failures.append(RemovalFailure(item: item, reason: .trashFailed(error.localizedDescription)))
                 bundleFailed = item.kind == .app
@@ -356,11 +399,48 @@ public struct RemovalEngine: Sendable {
         return RemovalOutcome(record: record.items.isEmpty ? nil : record, failures: failures, stoppedServices: stopped)
     }
 
+    /// Moves an app's bundle that this user may not move through `privileged`.
+    ///
+    /// Finder gets the bundle by its real path, so a folder above it that was swapped for a
+    /// link after the checks cannot send the move elsewhere. The bundle's identity is read
+    /// right before the move. The place macOS reports counts when it lies in a Trash folder of
+    /// this user and holds that same item.
+    ///
+    /// macOS may have moved the bundle although the answer says otherwise: the reply came too
+    /// late, the question for its new place failed, or the place it named is wrong. So when the
+    /// bundle is gone from where it was, this user's Trash folders are searched for it by its
+    /// identity; found, it counts as moved. Gone and not found, nothing is recorded for it
+    /// (`movedButNotFound`), or the place macOS named when the bundle is there. Either way
+    /// nothing else moves after it.
+    private func trashAsAdministrator(_ item: RelatedItem, policy: SafetyPolicy) throws -> TrashedItem {
+        guard let real = Paths.real(item.url).map({ URL(filePath: $0) }), let identity = FileIdentity(of: real) else {
+            throw SafetyViolation.missing
+        }
+        func moved(to place: URL) -> TrashedItem {
+            TrashedItem(original: item.url, trashed: place, kind: item.kind, size: item.size, identity: identity, byAdministrator: true)
+        }
+        let failure: PrivilegedMoveError
+        do throws(PrivilegedMoveError) {
+            let destination = try privileged.trash(real)
+            if destination.isFileURL, policy.isInUserTrash(destination), FileIdentity(of: destination) == identity {
+                return moved(to: destination)
+            }
+            failure = .unexpectedLocation(destination)
+        } catch {
+            failure = error
+        }
+        guard !Paths.status(real).exists else { throw failure }
+        if let found = policy.findInUserTrash(identity) { return moved(to: found) }
+        if case .unexpectedLocation(let place) = failure, FileIdentity(of: place) == identity { throw failure }
+        throw PrivilegedMoveError.movedButNotFound
+    }
+
     /// Reads what runs now and refuses when the app itself is open. Otherwise it plans
     /// before it stops anything (`StopPlan`): the app's jobs that launchd has loaded with a
     /// program inside this bundle, whether they run right now or not. It refuses, still
     /// without stopping anything, when something runs from inside the bundle that those jobs
-    /// do not start, or when this user cannot move the bundle.
+    /// do not start. A bundle this user may not move does not refuse: an administrator moves
+    /// it after the stop, and when that does not happen the stopped labels are still reported.
     ///
     /// Then it stops the jobs and waits, up to `stopWait`, until two reads `quietWindow`
     /// apart find nothing running from inside the bundle. Whatever still runs refuses.
@@ -384,7 +464,6 @@ public struct RemovalEngine: Sendable {
         )
         if !plan.uncovered.isEmpty { return ([], .unstoppablePrograms(plan.uncovered)) }
         guard !plan.labels.isEmpty || state == .backgroundOnly else { return ([], nil) }
-        guard trash.canMove(app.url) else { return ([], .needsAdministrator) }
 
         var stopped: [String] = []
         for label in plan.labels {
@@ -420,6 +499,13 @@ public struct RemovalEngine: Sendable {
     /// place it goes back to is one this app removes from. Nothing that is at an original
     /// place now is overwritten. An item that could not go back stays in the
     /// record, unless it is gone from the Trash.
+    ///
+    /// An item an administrator moved to the Trash goes back through `privileged`, after the
+    /// same checks, and only under its own name: it must have the same name in the Trash.
+    /// Finder gets both paths as they really are. Whether it went back is told by what is at
+    /// its original place afterwards (the same item by its identity), also when macOS answered
+    /// with an error, since the move may have happened after all. When macOS moved it to
+    /// another place, the record keeps that place.
     public func putBack(_ record: RemovalRecord) -> PutBackOutcome {
         var restored: [TrashedItem] = []
         var failures: [PutBackFailure] = []
@@ -453,12 +539,46 @@ public struct RemovalEngine: Sendable {
                 keep(item, .originalPlaceTaken)
                 continue
             }
+            if item.byAdministrator, item.trashed.lastPathComponent != item.original.lastPathComponent {
+                keep(item, .renamedInTrash)
+                continue
+            }
+            let folder = item.original.deletingLastPathComponent()
             do {
-                try files.createDirectory(at: item.original.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try files.moveItem(at: item.trashed, to: item.original)
-                restored.append(item)
+                try files.createDirectory(at: folder, withIntermediateDirectories: true)
             } catch {
                 keep(item, .moveFailed(error.localizedDescription))
+                continue
+            }
+            guard item.byAdministrator else {
+                do {
+                    try files.moveItem(at: item.trashed, to: item.original)
+                    restored.append(item)
+                } catch {
+                    keep(item, .moveFailed(error.localizedDescription))
+                }
+                continue
+            }
+            let source = Paths.real(item.trashed).map { URL(filePath: $0) } ?? item.trashed
+            let target = Paths.real(folder).map { URL(filePath: $0) } ?? folder
+            // What macOS answered: the place it reports, or its error. It only counts when the
+            // item is not at its original place afterwards.
+            let answer: PrivilegedMoveError
+            do throws(PrivilegedMoveError) {
+                answer = .unexpectedLocation(try privileged.putBack(source, into: target))
+            } catch {
+                answer = error
+            }
+            if FileIdentity(of: item.original) == identity {
+                restored.append(item)
+            } else if FileIdentity(of: item.trashed) == identity {
+                keep(item, .administratorMove(answer))
+            } else if case .unexpectedLocation(let landed) = answer, FileIdentity(of: landed) == identity {
+                var moved = item
+                moved.trashed = landed
+                keep(moved, .administratorMove(answer))
+            } else {
+                failures.append(PutBackFailure(item: item, reason: .administratorMove(.movedButNotFound)))
             }
         }
         var rest: RemovalRecord?

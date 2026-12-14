@@ -1,18 +1,18 @@
 {
   "sourceLanguage": "en",
   "strings": {
-    "%@ belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was.": {
+    "%@ belongs to the system. When you move it to the Trash, macOS asks for an administrator password.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was."
+            "value": "%@ belongs to the system. When you move it to the Trash, macOS asks for an administrator password."
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ hoort bij het systeem, dus alleen een beheerder kan het naar de prullenbak verplaatsen. Winnow heeft alles gelaten zoals het was."
+            "value": "%@ hoort bij het systeem. Als je het naar de prullenbak verplaatst, vraagt macOS om een beheerderswachtwoord."
           }
         }
       }
@@ -1361,6 +1361,54 @@
         }
       }
     },
+    "Finder could not move it (error %@).": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder could not move it (error %@)."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder kon het niet verplaatsen (fout %@)."
+          }
+        }
+      }
+    },
+    "Finder did not answer in time.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder did not answer in time."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder antwoordde niet op tijd."
+          }
+        }
+      }
+    },
+    "Finder did not say where it moved the item.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder did not say where it moved the item."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finder zei niet waar het onderdeel naartoe is verplaatst."
+          }
+        }
+      }
+    },
     "Find…": {
       "localizations": {
         "en": {
@@ -1565,6 +1613,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Installeer updates automatisch"
+          }
+        }
+      }
+    },
+    "It has another name in the Trash, so Winnow cannot put it back under its own name. Put it back from the Trash in Finder.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It has another name in the Trash, so Winnow cannot put it back under its own name. Put it back from the Trash in Finder."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Het heeft in de prullenbak een andere naam, dus Winnow kan het niet onder de eigen naam terugzetten. Zet het terug vanuit de prullenbak in Finder."
           }
         }
       }
@@ -1981,6 +2045,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Naar de prullenbak verplaatst"
+          }
+        }
+      }
+    },
+    "Moved to the Trash with an administrator password.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved to the Trash with an administrator password."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Met een beheerderswachtwoord naar de prullenbak verplaatst."
           }
         }
       }
@@ -2929,22 +3009,6 @@
         }
       }
     },
-    "The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved."
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "De app hoort bij het systeem, dus alleen een beheerder kan hem verplaatsen. Er is niets gestopt of verplaatst."
-          }
-        }
-      }
-    },
     "The app is protected or open.": {
       "localizations": {
         "en": {
@@ -3511,6 +3575,166 @@
           "stringUnit": {
             "state": "translated",
             "value": "vrij van %@"
+          }
+        }
+      }
+    },
+    "macOS asks for an administrator password to move %@ to the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS asks for an administrator password to move %@ to the Trash."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS vraagt om een beheerderswachtwoord om %@ naar de prullenbak te verplaatsen."
+          }
+        }
+      }
+    },
+    "macOS did not move %@: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not move %@: %@"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft %1$@ niet verplaatst: %2$@"
+          }
+        }
+      }
+    },
+    "macOS did not move %@: Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not move %@: Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft %@ niet verplaatst: Winnow mag Finder niets vragen. Sta dit toe in Systeeminstellingen, Privacy en beveiliging, Automatisering."
+          }
+        }
+      }
+    },
+    "macOS did not move %@: the administrator prompt was cancelled.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not move %@: the administrator prompt was cancelled."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft %@ niet verplaatst: de beheerdersvraag is geannuleerd."
+          }
+        }
+      }
+    },
+    "macOS did not put it back: Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not put it back: Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft het niet teruggezet: Winnow mag Finder niets vragen. Sta dit toe in Systeeminstellingen, Privacy en beveiliging, Automatisering."
+          }
+        }
+      }
+    },
+    "macOS did not put it back: the administrator prompt was cancelled. It is still in the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS did not put it back: the administrator prompt was cancelled. It is still in the Trash."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft het niet teruggezet: de beheerdersvraag is geannuleerd. Het staat nog in de prullenbak."
+          }
+        }
+      }
+    },
+    "macOS moved %@ to %@, which is not in your Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS moved %@ to %@, which is not in your Trash."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft %1$@ naar %2$@ verplaatst, en dat zit niet in je prullenbak."
+          }
+        }
+      }
+    },
+    "macOS moved %@, but Winnow could not find it in the Trash.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS moved %@, but Winnow could not find it in the Trash."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft %@ verplaatst, maar Winnow kon het niet vinden in de prullenbak."
+          }
+        }
+      }
+    },
+    "macOS moved it out of the Trash, but Winnow could not find it at its own place.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS moved it out of the Trash, but Winnow could not find it at its own place."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft het uit de prullenbak gehaald, maar Winnow kon het niet vinden op de eigen plek."
+          }
+        }
+      }
+    },
+    "macOS moved it to %@ instead of its own place.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS moved it to %@ instead of its own place."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS heeft het naar %@ verplaatst in plaats van naar de eigen plek."
           }
         }
       }

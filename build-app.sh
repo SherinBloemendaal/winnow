@@ -53,6 +53,12 @@ for bundle in "$bin_path"/*.bundle; do
 done
 cp "$info" "$app/Contents/Info.plist"
 cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
+# Translations of Info.plist (such as why Winnow asks Finder for Apple Events). macOS reads them from the
+# main bundle, not from the resource bundles above.
+for strings in Resources/*.lproj; do
+    [ -d "$strings" ] || continue
+    ditto "$strings" "$app/Contents/Resources/$(basename "$strings")"
+done
 
 if [ -n "${VERSION:-}" ]; then
     plutil -replace CFBundleShortVersionString -string "$VERSION" "$app/Contents/Info.plist"
@@ -75,8 +81,12 @@ codesign "${sign_flags[@]}" --preserve-metadata=entitlements "$sparkle/XPCServic
 codesign "${sign_flags[@]}" "$sparkle/Autoupdate"
 codesign "${sign_flags[@]}" "$sparkle/Updater.app"
 codesign "${sign_flags[@]}" "$app/Contents/Frameworks/Sparkle.framework"
-codesign "${sign_flags[@]}" "$app"
+# Only the app itself gets Winnow's entitlements: sending Apple Events to Finder, which the hardened
+# runtime refuses without them.
+codesign "${sign_flags[@]}" --entitlements Resources/Winnow.entitlements "$app"
 codesign --verify --deep --strict "$app"
+echo "Entitlements of $app:"
+codesign -d --entitlements - --xml "$app"
 if [ "$identity" = "-" ]; then
     echo "Built $app ($version), ad-hoc signed"
 else

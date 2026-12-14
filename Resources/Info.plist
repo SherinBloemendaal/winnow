@@ -31,6 +31,8 @@
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>
     <string>26.0</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Winnow asks Finder to move apps that belong to the system to the Trash, so macOS can ask for an administrator password.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSHumanReadableCopyright</key>

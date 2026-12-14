@@ -1,0 +1,2 @@
+/* Why Winnow sends Apple Events, shown by macOS when it asks to allow Winnow to control Finder. */
+"NSAppleEventsUsageDescription" = "Winnow vraagt Finder om apps die bij het systeem horen naar de prullenbak te verplaatsen, zodat macOS om een beheerderswachtwoord kan vragen.";

@@ -191,7 +191,6 @@ extension Protection {
         case .servicesStillRunning: L("A program from inside \(name) kept running after Winnow stopped its background services, so nothing was moved.")
         case .servicesRunning: L("\(name) has background services running that use its files. Select \(name) itself too, so Winnow can stop them first.")
         case .unstoppablePrograms(let programs): L("Programs from inside \(name) run that Winnow cannot stop: \(programs.formatted(.list(type: .and))). Quit them first, then try again.")
-        case .needsAdministrator: L("\(name) belongs to the system, so only an administrator can move it to the Trash. Winnow left everything as it was.")
         case .userProtected: L("\(name) is in your list of protected apps in Settings.")
         case .lookupFailed: L("Winnow could not check with macOS whether \(name) may be removed. Try again in a moment.")
         }

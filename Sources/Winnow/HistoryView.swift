@@ -70,13 +70,22 @@ struct HistoryView: View {
         let title = record.source == .leftovers ? L("Leftovers of \(owner)") : owner
         return VStack(alignment: .leading, spacing: 0) {
             columns(record, title: title)
-            // Put back does not start them again; the app does when it is opened.
-            if !record.stoppedServices.isEmpty {
-                Label(L("Background services stay stopped until you open \(owner) again or log in again."), systemImage: "pause.circle.fill")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Theme.warning)
-                    .padding(.horizontal, Theme.rowInset)
-                    .padding(.bottom, 12)
+            if record.movedWithAdministrator || !record.stoppedServices.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    // Put back asks for the password again.
+                    if record.movedWithAdministrator {
+                        Label(L("Moved to the Trash with an administrator password."), systemImage: "lock.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    // Put back does not start them again; the app does when it is opened.
+                    if !record.stoppedServices.isEmpty {
+                        Label(L("Background services stay stopped until you open \(owner) again or log in again."), systemImage: "pause.circle.fill")
+                            .foregroundStyle(Theme.warning)
+                    }
+                }
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, Theme.rowInset)
+                .padding(.bottom, 12)
             }
         }
         .modifier(RowHover())

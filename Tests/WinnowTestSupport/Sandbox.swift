@@ -49,6 +49,7 @@ public struct Sandbox: Sendable {
             serviceFolders: [home.appending(path: "Library/LaunchAgents"), daemons],
             bundleFolders: [preferencePanes, helperTools],
             volumesFolder: volumes,
+            bootVolume: root,
             macLibrary: root.appending(path: "Library")
         )
     }
@@ -58,16 +59,21 @@ public struct Sandbox: Sendable {
     /// A removal on a Mac where nothing runs.
     public var engine: RemovalEngine { engine() }
 
+    /// Finder of this fake Mac, moving into its trash with an administrator's password.
+    public var privilegedTrash: FakePrivilegedTrash { FakePrivilegedTrash(folder: trashFolder) }
+
     /// A removal with its own launchd and process list. It waits up to `stopWait` seconds
     /// for stopped programs to end, and wants `quietWindow` seconds without any.
     public func engine(
         launchd: FakeLaunchd = FakeLaunchd(),
         trash: (any Trashing)? = nil,
+        privileged: (any PrivilegedTrashing)? = nil,
         stopWait: TimeInterval = 0,
         quietWindow: TimeInterval = 0
     ) -> RemovalEngine {
         RemovalEngine(
-            roots: roots, trash: trash ?? self.trash, services: launchd, running: launchd.running,
+            roots: roots, trash: trash ?? self.trash, privileged: privileged ?? privilegedTrash,
+            services: launchd, running: launchd.running,
             stopWait: stopWait, quietWindow: quietWindow, programOfPID: launchd.programOfPID
         )
     }
@@ -182,7 +188,10 @@ extension SafetyPolicy {
     /// removal, with a trash that takes nothing, so nothing moves.
     public func violation(_ item: RelatedItem, of app: InstalledApp?) -> SafetyViolation? {
         let launchd = FakeLaunchd()
-        let engine = RemovalEngine(roots: roots, trash: RefusingTrash(), services: launchd, running: launchd.running, programOfPID: launchd.programOfPID)
+        let engine = RemovalEngine(
+            roots: roots, trash: RefusingTrash(), privileged: FakePrivilegedTrash(folder: roots.home, trash: .refuses(.failed("refused"))),
+            services: launchd, running: launchd.running, programOfPID: launchd.programOfPID
+        )
         let outcome = engine.remove([item], of: app, name: app?.name, bundleID: app?.bundleID, context: context)
         guard case .refused(let violation) = outcome.failures.first?.reason else { return nil }
         return violation

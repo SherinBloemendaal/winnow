@@ -147,7 +147,7 @@ A local build is signed ad hoc, so it runs without an Apple developer certificat
 | `Sources/Winnow`          | The SwiftUI app.                                                                     |
 | `Tests/WinnowKitTests`    | Tests for WinnowKit.                                                                 |
 | `Tests/WinnowTests`       | Tests for the app.                                                                   |
-| `Resources/`              | `Info.plist`, the app icon and the DMG background.                                   |
+| `Resources/`              | `Info.plist` and its translations, entitlements, the app icon, the DMG background.   |
 | `install.sh`              | The install script.                                                                  |
 | `art/`                    | The app icon and the DMG background, as SVG.                                         |
 | `assets/`                 | The pictures in this README.                                                         |

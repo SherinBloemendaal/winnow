@@ -70,6 +70,9 @@ final class DetailModel: Identifiable {
     var runState = RunState.notRunning
     /// Whether this very copy is the one that is open, so Quit can ask it to quit.
     var isOpenHere = false
+    /// Whether this user may not move the app itself (it belongs to the system), so macOS asks
+    /// for an administrator password when it moves to the Trash.
+    var needsAdministrator = false
     /// Its parts in the Mac's own Library. Listed only, never offered.
     var adminParts: [AdminPart] = []
     var isLoading = true
@@ -141,6 +144,9 @@ struct AppEnvironment {
     var historyFile: URL
     var storage: any SettingsStorage
     var trash: any Trashing
+    /// Moves an app's bundle that this user may not move, after macOS asked for an
+    /// administrator password, and puts it back.
+    var privilegedTrash: any PrivilegedTrashing
     /// Every app with this identifier anywhere on this Mac; nil when that cannot be told.
     var installedCopies: @Sendable (String) -> [URL]?
     /// What runs right now. Also read off the main thread, right before a bundle moves.
@@ -187,6 +193,7 @@ struct AppEnvironment {
             historyFile: URL.applicationSupportDirectory.appending(path: "Winnow/history.json"),
             storage: UserDefaults.standard,
             trash: SystemTrash(),
+            privilegedTrash: FinderTrash(),
             installedCopies: AppEnvironment.launchServicesCopies,
             running: {
                 let running = NSWorkspace.shared.runningApplications
@@ -496,6 +503,7 @@ final class AppModel {
         model.offer = offer
         model.runState = runState
         model.isOpenHere = isOpenHere
+        model.needsAdministrator = !environment.trash.canMove(app.url)
         model.adminParts = adminParts
         model.items = items
         if protection != nil {
@@ -683,6 +691,7 @@ final class AppModel {
         model.offer = policy.libraryOffer(for: app)
         model.runState = policy.runState(of: app)
         model.isOpenHere = policy.isOpenFromThisCopy(app)
+        model.needsAdministrator = !environment.trash.canMove(app.url)
         removed = nil
         detail = model
         let finder = RelatedItemFinder(roots: roots)
@@ -821,8 +830,13 @@ final class AppModel {
         let facts = L("\(Format.parts(count)), \(Format.bytes(size)). You can put everything back from History or from the Trash.")
         let unrecorded = L("\(Format.parts(count)), \(Format.bytes(size)). The history cannot be saved right now, so this removal will not be recorded. After you quit Winnow you can only put it back from the Trash yourself.")
         var message = historyIsLocked ? unrecorded : facts
-        if let app = bundleToMove(target), freshRunState(of: app) == .backgroundOnly {
-            message += " " + L("Winnow first stops the background services of \(app.name). They stay stopped until you open \(app.name) again or log in again.")
+        if let app = bundleToMove(target) {
+            if freshRunState(of: app) == .backgroundOnly {
+                message += " " + L("Winnow first stops the background services of \(app.name). They stay stopped until you open \(app.name) again or log in again.")
+            }
+            if !environment.trash.canMove(app.url) {
+                message += " " + L("macOS asks for an administrator password to move \(app.name) to the Trash.")
+            }
         }
         let request = PendingRemoval(
             target: target,
@@ -917,7 +931,10 @@ final class AppModel {
         }
         let isLeftovers = jobs.contains { $0.app == nil }
 
-        let engine = RemovalEngine(roots: roots, trash: environment.trash, services: environment.services, running: environment.running, programOfPID: environment.programOfPID)
+        let engine = RemovalEngine(
+            roots: roots, trash: environment.trash, privileged: environment.privilegedTrash,
+            services: environment.services, running: environment.running, programOfPID: environment.programOfPID
+        )
         // The history file is written after every item that moves, so a quit or crash halfway
         // still leaves a record to put things back with. A write that fails here shows up
         // when the whole history is saved below.
@@ -952,7 +969,7 @@ final class AppModel {
         sessionRemovals.append(contentsOf: records.map(\.id))
         if isLeftovers { sessionLeftoverRemovals.formUnion(records.map(\.id)) }
         saveHistory()
-        report(outcomes.flatMap(\.failures), stoppedWithoutRecord: outcomes.contains { $0.record == nil && !$0.stoppedServices.isEmpty } ? appName : nil)
+        report(outcomes.flatMap(\.failures), appName: appName, stoppedWithoutRecord: outcomes.contains { $0.record == nil && !$0.stoppedServices.isEmpty } ? appName : nil)
         if !records.isEmpty {
             leftoverSelection.subtract(records.compactMap { $0.bundleID?.lowercased() })
             refreshDisk()
@@ -981,11 +998,16 @@ final class AppModel {
     }
 
     /// `stoppedWithoutRecord` is the name of an app whose background services were stopped
-    /// although nothing of it moved: no record in History says so, so the notice does.
-    private func report(_ failures: [RemovalFailure], stoppedWithoutRecord: String?) {
+    /// although nothing of it moved: no record in History says so, so the notice does. What
+    /// macOS answered when an administrator had to move the app is said in a sentence of its
+    /// own, with the app's name.
+    private func report(_ failures: [RemovalFailure], appName: String?, stoppedWithoutRecord: String?) {
         guard !failures.isEmpty else { return }
         let lines = failures.prefix(8).map { failure in
-            "\(Format.path(failure.item.url)): \(Self.explain(failure.reason))"
+            let name = appName ?? failure.item.url.deletingPathExtension().lastPathComponent
+            let text = Self.explain(failure.reason, name: name)
+            if case .administratorMove = failure.reason { return text }
+            return "\(Format.path(failure.item.url)): \(text)"
         }
         let more = failures.count > 8 ? ["\n" + L("And \(Format.count(failures.count - 8)) more.")] : []
         let stopped = stoppedWithoutRecord.map { ["\n" + L("Background services stay stopped until you open \($0) again or log in again.")] } ?? []
@@ -995,14 +1017,19 @@ final class AppModel {
         )
     }
 
-    private static func explain(_ reason: RemovalFailure.Reason) -> String {
+    /// `name` is the name of the app the item belongs to.
+    private static func explain(_ reason: RemovalFailure.Reason, name: String) -> String {
         switch reason {
         case .trashFailed(let message): message
+        case .administratorMove(.cancelled): L("macOS did not move \(name): the administrator prompt was cancelled.")
+        case .administratorMove(.notPermitted): L("macOS did not move \(name): Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation.")
+        case .administratorMove(.unexpectedLocation(let place)): L("macOS moved \(name) to \(Format.path(place)), which is not in your Trash.")
+        case .administratorMove(.failed(let message)): L("macOS did not move \(name): \(message)")
+        case .administratorMove(.movedButNotFound): L("macOS moved \(name), but Winnow could not find it in the Trash.")
         case .skipped: L("Left alone, because the app itself could not be moved.")
         case .refused(.appIsProtected(.servicesStillRunning)): L("A program from inside the app kept running after Winnow stopped its background services.")
         case .refused(.appIsProtected(.servicesRunning)): L("The app's background services still run and use this. Select the app itself too, so Winnow can stop them first.")
         case .refused(.appIsProtected(.unstoppablePrograms(let programs))): L("Programs from inside the app run that Winnow cannot stop: \(programs.formatted(.list(type: .and))). Quit them first. Nothing was stopped.")
-        case .refused(.appIsProtected(.needsAdministrator)): L("The app belongs to the system, so only an administrator can move it. Nothing was stopped or moved.")
         case .refused(.appIsProtected): L("The app is protected or open.")
         case .refused(.outsideAllowedLocations): L("Not in a place Winnow may remove from.")
         case .refused(.symbolicLink): L("A link to somewhere else, which Winnow never follows.")
@@ -1028,7 +1055,10 @@ final class AppModel {
     private func restore(_ records: [RemovalRecord], keepForRedo: Bool) async {
         guard !isWorking else { return }
         isWorking = true
-        let engine = RemovalEngine(roots: roots, trash: environment.trash, services: environment.services, running: environment.running, programOfPID: environment.programOfPID)
+        let engine = RemovalEngine(
+            roots: roots, trash: environment.trash, privileged: environment.privilegedTrash,
+            services: environment.services, running: environment.running, programOfPID: environment.programOfPID
+        )
         let outcomes = await FileWork.run { records.map { engine.putBack($0) } }
         for (record, outcome) in zip(records, outcomes) {
             history.removeAll { $0.id == record.id }
@@ -1072,6 +1102,12 @@ final class AppModel {
         case .notTheSameItem: L("Another item is in its place in the Trash now, so it was left alone.")
         case .originalPlaceNotAllowed: L("The place it came from is not one Winnow puts things back to, so it was left alone.")
         case .originalPlaceTaken: L("Something else is in its place now. It is still in the Trash.")
+        case .renamedInTrash: L("It has another name in the Trash, so Winnow cannot put it back under its own name. Put it back from the Trash in Finder.")
+        case .administratorMove(.cancelled): L("macOS did not put it back: the administrator prompt was cancelled. It is still in the Trash.")
+        case .administratorMove(.notPermitted): L("macOS did not put it back: Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation.")
+        case .administratorMove(.unexpectedLocation(let place)): L("macOS moved it to \(Format.path(place)) instead of its own place.")
+        case .administratorMove(.movedButNotFound): L("macOS moved it out of the Trash, but Winnow could not find it at its own place.")
+        case .administratorMove(.failed(let message)): message
         case .moveFailed(let message): message
         }
     }
