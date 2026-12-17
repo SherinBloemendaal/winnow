@@ -394,7 +394,7 @@ extension View {
     }
 }
 
-/// The small capitals above a list's columns.
+/// The small title above a list's column, in sentence case as written.
 struct ColumnTitle: View {
     var text: String
 
@@ -403,9 +403,8 @@ struct ColumnTitle: View {
     }
 
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(.system(size: 11, weight: .semibold))
-            .kerning(0.4)
             .foregroundStyle(.secondary)
     }
 }
