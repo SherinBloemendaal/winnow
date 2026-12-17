@@ -111,13 +111,13 @@ An uninstaller that guesses can break other apps, so Winnow says no whenever it 
 | Select all parts or leftovers   | ⌘A       |
 | Deselect all parts or leftovers | ⌥⌘A      |
 | Search the apps                 | ⌘F       |
-| Show All Apps                   | ⌘1       |
-| Show Large Apps                 | ⌘2       |
-| Show Not Used for a Long Time   | ⌘3       |
+| Show All apps                   | ⌘1       |
+| Show Large apps                 | ⌘2       |
+| Show Not used for a long time   | ⌘3       |
 | Show Leftovers                  | ⌘4       |
 | Show History                    | ⌘5       |
 | Refresh the list                | ⌘R       |
-| Open this page (Winnow Help)    | ⌘?       |
+| Open this page (Winnow help)    | ⌘?       |
 
 Everything is also in the menu bar: **File** chooses an app, shows it in Finder and moves it to the Trash, **Edit** holds Undo, Redo, the selection and Find, **View** switches between the lists, sorts them and refreshes, and **Help** opens this page, the release notes and the issue form.
 

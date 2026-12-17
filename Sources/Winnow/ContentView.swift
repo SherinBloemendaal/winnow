@@ -16,7 +16,7 @@ struct ContentView: View {
                     row(.largeApps)
                     row(.unusedApps)
                 }
-                Section(L("Clean-Up")) {
+                Section(L("Clean-up")) {
                     row(.leftovers)
                     row(.history)
                 }
@@ -71,11 +71,7 @@ struct ContentView: View {
 
     /// The tag goes last: a modifier after it hides the tag from the list's selection.
     private func row(_ screen: Screen) -> some View {
-        Label {
-            Text(screen.title)
-        } icon: {
-            Image(systemName: screen.systemImage).foregroundStyle(screen.tint)
-        }
+        Label(screen.title, systemImage: screen.systemImage)
         .badge(app.badge(for: screen) ?? 0)
         .tag(screen)
     }

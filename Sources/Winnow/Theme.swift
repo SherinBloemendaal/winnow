@@ -24,20 +24,13 @@ extension NSColor {
 }
 
 enum Theme {
-    /// The Winnow blue, lighter in dark mode so it keeps its contrast.
-    static let accent = Color.dynamic(light: 0x0A5FD9, dark: 0x5AA2FF)
-    /// The exact blue, for the fill of the primary button.
-    static let brandBlue = Color(nsColor: NSColor(hex: 0x0A5FD9))
+    /// The accent colour the user picked in System Settings.
+    static let accent = Color.accentColor
     /// Orange-red, for the button that moves things to the Trash and nothing else.
     static let destructive = Color(nsColor: NSColor(hex: 0xC9340A))
     static let success = Color.dynamic(light: 0x1E6B30, dark: 0x58C878)
     static let warning = Color.dynamic(light: 0x9C4A00, dark: 0xF0A050)
     static let failure = Color.dynamic(light: 0xA32A08, dark: 0xFF8A66)
-
-    static let large = Color.dynamic(light: 0x5F3DC4, dark: 0xA990FF)
-    static let unused = warning
-    static let leftovers = Color.dynamic(light: 0xC9340A, dark: 0xFF8A66)
-    static let history = Color.dynamic(light: 0x0B7285, dark: 0x56C6DA)
 
     // The surfaces, in steps the way System Settings has them: the content is the window's own
     // background (white, or near black in dark mode), a card is one step towards grey on it,
@@ -174,7 +167,7 @@ extension AppSort {
         switch self {
         case .size: L("Size")
         case .name: L("Name")
-        case .lastUsed: L("Last Used")
+        case .lastUsed: L("Last used")
         }
     }
 }
@@ -204,9 +197,9 @@ extension Protection {
 // surfaces above; the buttons on them are the system's bordered capsules.
 
 extension View {
-    /// The main action of a view: a filled capsule in the Winnow blue.
+    /// The main action of a view: a filled capsule in the system accent colour.
     func primaryActionStyle() -> some View {
-        buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Theme.brandBlue)
+        buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
     }
 
     /// Other actions next to it: a grey capsule.
@@ -326,7 +319,7 @@ struct RefreshButton: ToolbarContent {
         ToolbarItem(placement: .automatic) {
             Button { app.refresh() } label: {
                 Label {
-                    Text(app.isRefreshing ? L("Refreshing") : L("Refresh List"))
+                    Text(app.isRefreshing ? L("Refreshing") : L("Refresh list"))
                 } icon: {
                     // The spinner takes the arrow's place, in the arrow's own frame, so the button
                     // keeps its size while a refresh runs.

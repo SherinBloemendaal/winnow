@@ -10,13 +10,12 @@ struct WinnowApp: App {
         Window(L("Winnow"), id: "main") {
             ContentView(app: appDelegate.app)
                 .frame(minWidth: 900, minHeight: 560)
-                .tint(Theme.accent)
                 .windowFullScreenBehavior(.disabled)
         }
         .defaultSize(width: 1040, height: 680)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button(L("Check for Updates…")) { appDelegate.updater.checkForUpdates() }
+                Button(L("Check for updates…")) { appDelegate.updater.checkForUpdates() }
                     .disabled(!appDelegate.updater.canCheckForUpdates)
             }
             MenuCommands(app: appDelegate.app)

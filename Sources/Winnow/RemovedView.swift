@@ -38,7 +38,7 @@ struct RemovedView: View {
                     .foregroundStyle(.secondary)
                     .rises(after: 0.56)
                 HStack(spacing: 12) {
-                    Button(L("Put Back"), systemImage: "arrow.uturn.backward") { app.putBack(summary.records) }
+                    Button(L("Put back"), systemImage: "arrow.uturn.backward") { app.putBack(summary.records) }
                         .labelStyle(.titleAndIcon)
                         .secondaryActionStyle()
                         .disabled(!summary.records.contains { app.canPutBack($0) })

@@ -60,11 +60,11 @@ struct LeftoversView: View {
             .safeAreaBar(edge: .top, spacing: 0) {
                 HStack(spacing: 12) {
                     Color.clear.frame(width: 28, height: 1)
-                    ColumnTitle(L("From App"))
+                    ColumnTitle(L("From app"))
                         .padding(.leading, LeftoverRow.textStart - LeftoverRow.checkboxEnd)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     ColumnTitle(L("Files")).frame(width: 130, alignment: .leading)
-                    ColumnTitle(L("Last Changed")).frame(width: 170, alignment: .leading)
+                    ColumnTitle(L("Last changed")).frame(width: 170, alignment: .leading)
                     ColumnTitle(L("Size")).frame(width: 80, alignment: .trailing)
                     Color.clear.frame(width: 28, height: 1)
                 }

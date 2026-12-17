@@ -16,9 +16,9 @@ enum Screen: String, Hashable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .allApps: L("All Apps")
-        case .largeApps: L("Large Apps")
-        case .unusedApps: L("Not Used for a Long Time")
+        case .allApps: L("All apps")
+        case .largeApps: L("Large apps")
+        case .unusedApps: L("Not used for a long time")
         case .leftovers: L("Leftovers")
         case .history: L("History")
         }
@@ -31,16 +31,6 @@ enum Screen: String, Hashable, CaseIterable, Identifiable {
         case .unusedApps: "clock"
         case .leftovers: "square.3.layers.3d"
         case .history: "clock.arrow.circlepath"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .allApps: Theme.accent
-        case .largeApps: Theme.large
-        case .unusedApps: Theme.unused
-        case .leftovers: Theme.leftovers
-        case .history: Theme.history
         }
     }
 
@@ -658,7 +648,7 @@ final class AppModel {
 
     func chooseApp() {
         let panel = NSOpenPanel()
-        panel.title = L("Choose App")
+        panel.title = L("Choose app")
         panel.prompt = L("Choose")
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = false

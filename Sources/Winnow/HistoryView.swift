@@ -14,7 +14,7 @@ struct HistoryView: View {
                 RefreshButton(app: app)
                 ToolbarSpacer(.fixed, placement: .automatic)
                 ToolbarItem(placement: .automatic) {
-                    Button(L("Clear History…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
+                    Button(L("Clear history…"), systemImage: "clock.badge.xmark") { isConfirmingClear = true }
                         .disabled(app.history.isEmpty || !app.canChangeHistory)
                         .help(L("Empty this list. What is in the Trash stays there."))
                 }
@@ -112,7 +112,7 @@ struct HistoryView: View {
                 .frame(width: 80, alignment: .trailing)
             Group {
                 if app.restorable.contains(record.id) {
-                    Button(L("Put Back"), systemImage: "arrow.uturn.backward") { app.putBack([record]) }
+                    Button(L("Put back"), systemImage: "arrow.uturn.backward") { app.putBack([record]) }
                         .labelStyle(.titleAndIcon)
                         .secondaryActionStyle()
                         .disabled(!app.canPutBack(record))
@@ -134,7 +134,7 @@ extension View {
     /// The question before the history is emptied, the same from the list and from Settings.
     func clearHistoryDialog(isPresented: Binding<Bool>, app: AppModel) -> some View {
         confirmationDialog(L("Clear the history?"), isPresented: isPresented, titleVisibility: .visible) {
-            Button(L("Clear History"), role: .destructive) { app.clearHistory() }
+            Button(L("Clear history"), role: .destructive) { app.clearHistory() }
             Button(L("Cancel"), role: .cancel) {}
         } message: {
             Text(L("Only the list goes. What is in the Trash stays there, but Winnow can no longer put it back for you or list what those apps left behind."))

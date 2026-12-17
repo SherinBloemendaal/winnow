@@ -28,7 +28,6 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 600)
-        .tint(Theme.accent)
     }
 }
 
@@ -95,7 +94,7 @@ private struct PartsSettings: View {
 
     var body: some View {
         Form {
-            Section(L("Checked by Default")) {
+            Section(L("Checked by default")) {
                 LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
                     ForEach(ItemKind.allCases, id: \.self) { kind in
                         Toggle(kind.title, isOn: Binding(
@@ -132,10 +131,10 @@ private struct PartsSettings: View {
                     Divider()
                     HStack(spacing: 2) {
                         Button(L("Add an app to the protected apps"), systemImage: "plus") { add() }
-                            .help(L("Add App"))
+                            .help(L("Add app"))
                         Button(L("Take the selected app out of the protected apps"), systemImage: "minus") { remove() }
                             .disabled(selection == nil)
-                            .help(L("Take App Off the List"))
+                            .help(L("Take app off the list"))
                         Spacer()
                     }
                     .labelStyle(.iconOnly)
@@ -144,7 +143,7 @@ private struct PartsSettings: View {
                 }
             } header: {
                 HStack(spacing: 6) {
-                    Text(L("Protected Apps"))
+                    Text(L("Protected apps"))
                     HelpTip(text: L("You cannot move these apps to the Trash, not even by accident."))
                 }
             }
@@ -153,7 +152,7 @@ private struct PartsSettings: View {
 
     private func add() {
         let panel = NSOpenPanel()
-        panel.title = L("Protect Apps")
+        panel.title = L("Protect apps")
         panel.prompt = L("Protect")
         panel.allowedContentTypes = [.applicationBundle]
         panel.allowsMultipleSelection = true
@@ -189,7 +188,7 @@ private struct UpdateSettings: View {
                     HStack {
                         Text(updater.lastCheck.map { Format.date($0) } ?? L("Never"))
                             .foregroundStyle(.secondary)
-                        Button(L("Check Now")) { updater.checkForUpdates() }
+                        Button(L("Check now")) { updater.checkForUpdates() }
                             .disabled(!updater.canCheckForUpdates)
                     }
                 }
@@ -263,7 +262,7 @@ private struct HistorySettings: View {
                 LabeledContent {
                     Button(L("Clear…")) { isConfirmingClear = true }
                         .disabled(app.history.isEmpty || !app.canChangeHistory)
-                        .accessibilityLabel(L("Clear History"))
+                        .accessibilityLabel(L("Clear history"))
                 } label: {
                     TipLabel(
                         title: L("Clear history"),

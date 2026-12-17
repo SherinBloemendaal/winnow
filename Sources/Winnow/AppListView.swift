@@ -21,17 +21,17 @@ struct AppListView: View {
             .onChange(of: app.searchRequests) { isSearching = true }
             .toolbar {
                 ToolbarItem(placement: .automatic) {
-                    Picker(L("Sort By"), selection: $app.sort) {
+                    Picker(L("Sort by"), selection: $app.sort) {
                         ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.menu)
-                    .help(L("Sort By"))
+                    .help(L("Sort by"))
                 }
                 ToolbarSpacer(.fixed, placement: .automatic)
                 RefreshButton(app: app)
                 ToolbarSpacer(.fixed, placement: .automatic)
                 ToolbarItem(placement: .automatic) {
-                    Button(L("Choose App…"), systemImage: "plus.app") { app.chooseApp() }
+                    Button(L("Choose app…"), systemImage: "plus.app") { app.chooseApp() }
                         .help(L("Choose an app to see its parts"))
                 }
             }
@@ -75,7 +75,7 @@ struct AppListView: View {
                     ColumnTitle(L("App"))
                         .padding(.leading, AppRow.textStart - Theme.rowInset)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    ColumnTitle(L("Last Used")).frame(width: 150, alignment: .leading)
+                    ColumnTitle(L("Last used")).frame(width: 150, alignment: .leading)
                     ColumnTitle(L("Size")).frame(width: 90, alignment: .trailing)
                     Color.clear.frame(width: 20, height: 1)
                 }

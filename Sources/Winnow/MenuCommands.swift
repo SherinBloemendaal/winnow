@@ -21,7 +21,7 @@ struct MenuCommands: Commands {
 
     private var fileMenu: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button(L("Choose App…")) { app.chooseApp() }
+            Button(L("Choose app…")) { app.chooseApp() }
                 .keyboardShortcut("o")
             Divider()
             Button(L("Show in Finder")) { app.showInFinder() }
@@ -62,12 +62,12 @@ struct MenuCommands: Commands {
                 .keyboardShortcut("c")
             Button(L("Paste")) { NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil) }
                 .keyboardShortcut("v")
-            Button(L("Select All")) {
+            Button(L("Select all")) {
                 if !Self.sendToText(#selector(NSText.selectAll(_:))) { app.menuSelectAll() }
             }
             .keyboardShortcut("a")
             .disabled(!app.menuCanSelect && !Self.isEditingText)
-            Button(L("Deselect All")) { app.menuDeselectAll() }
+            Button(L("Deselect all")) { app.menuDeselectAll() }
                 .keyboardShortcut("a", modifiers: [.command, .option])
                 .disabled(!app.menuCanSelect)
             Divider()
@@ -99,11 +99,11 @@ struct MenuCommands: Commands {
                 .keyboardShortcut(KeyEquivalent(Character(String(index + 1))), modifiers: .command)
             }
             Divider()
-            Picker(L("Sort By"), selection: Binding(get: { app.sort }, set: { app.sort = $0 })) {
+            Picker(L("Sort by"), selection: Binding(get: { app.sort }, set: { app.sort = $0 })) {
                 ForEach(AppSort.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             // The same call as the Refresh button in the toolbar, off while it is.
-            Button(L("Refresh List")) { app.refresh() }
+            Button(L("Refresh list")) { app.refresh() }
                 .keyboardShortcut("r")
                 .disabled(!app.canRefresh)
             Divider()
@@ -114,11 +114,11 @@ struct MenuCommands: Commands {
 
     private var helpMenu: some Commands {
         CommandGroup(replacing: .help) {
-            Button(L("Winnow Help")) { open(AppInfo.repository.appending(path: "blob/main/README.md")) }
+            Button(L("Winnow help")) { open(AppInfo.repository.appending(path: "blob/main/README.md")) }
                 .keyboardShortcut("?")
             Divider()
-            Button(L("What’s New in Winnow")) { open(AppInfo.repository.appending(path: "releases")) }
-            Button(L("Report a Problem…")) { open(AppInfo.repository.appending(path: "issues/new")) }
+            Button(L("What’s new in Winnow")) { open(AppInfo.repository.appending(path: "releases")) }
+            Button(L("Report a problem…")) { open(AppInfo.repository.appending(path: "issues/new")) }
         }
     }
 

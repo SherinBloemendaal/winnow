@@ -609,22 +609,6 @@
         }
       }
     },
-    "Add App": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add App"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Voeg app toe"
-          }
-        }
-      }
-    },
     "Add an app to the protected apps": {
       "localizations": {
         "en": {
@@ -641,12 +625,28 @@
         }
       }
     },
-    "All Apps": {
+    "Add app": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "All Apps"
+            "value": "Add app"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voeg app toe"
+          }
+        }
+      }
+    },
+    "All apps": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All apps"
           }
         },
         "nl": {
@@ -913,38 +913,6 @@
         }
       }
     },
-    "Check Now": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check Now"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoek nu"
-          }
-        }
-      }
-    },
-    "Check for Updates…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Check for Updates…"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zoek naar updates…"
-          }
-        }
-      }
-    },
     "Check for updates automatically": {
       "localizations": {
         "en": {
@@ -961,12 +929,44 @@
         }
       }
     },
-    "Checked by Default": {
+    "Check for updates…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Checked by Default"
+            "value": "Check for updates…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek naar updates…"
+          }
+        }
+      }
+    },
+    "Check now": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check now"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zoek nu"
+          }
+        }
+      }
+    },
+    "Checked by default": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked by default"
           }
         },
         "nl": {
@@ -993,38 +993,6 @@
         }
       }
     },
-    "Choose App": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose App"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies app"
-          }
-        }
-      }
-    },
-    "Choose App…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose App…"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kies app…"
-          }
-        }
-      }
-    },
     "Choose an app to see its parts": {
       "localizations": {
         "en": {
@@ -1041,50 +1009,50 @@
         }
       }
     },
-    "Clean-Up": {
+    "Choose app": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clean-Up"
+            "value": "Choose app"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies app"
+          }
+        }
+      }
+    },
+    "Choose app…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose app…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kies app…"
+          }
+        }
+      }
+    },
+    "Clean-up": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clean-up"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Opruimen"
-          }
-        }
-      }
-    },
-    "Clear History": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear History"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wis geschiedenis"
-          }
-        }
-      }
-    },
-    "Clear History…": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear History…"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wis geschiedenis…"
           }
         }
       }
@@ -1101,6 +1069,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wis geschiedenis"
+          }
+        }
+      }
+    },
+    "Clear history…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear history…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wis geschiedenis…"
           }
         }
       }
@@ -1217,12 +1201,12 @@
         }
       }
     },
-    "Deselect All": {
+    "Deselect all": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deselect All"
+            "value": "Deselect all"
           }
         },
         "nl": {
@@ -1457,12 +1441,12 @@
         }
       }
     },
-    "From App": {
+    "From app": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From App"
+            "value": "From app"
           }
         },
         "nl": {
@@ -1681,12 +1665,12 @@
         }
       }
     },
-    "Large Apps": {
+    "Large apps": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Large Apps"
+            "value": "Large apps"
           }
         },
         "nl": {
@@ -1713,34 +1697,18 @@
         }
       }
     },
-    "Last Changed": {
+    "Last changed": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last Changed"
+            "value": "Last changed"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Laatst gewijzigd"
-          }
-        }
-      }
-    },
-    "Last Used": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Last Used"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Laatst gebruikt"
           }
         }
       }
@@ -1773,6 +1741,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laatste gebruik onbekend"
+          }
+        }
+      }
+    },
+    "Last used": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last used"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laatst gebruikt"
           }
         }
       }
@@ -2225,22 +2209,6 @@
         }
       }
     },
-    "Not Used for a Long Time": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not Used for a Long Time"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lang niet gebruikt"
-          }
-        }
-      }
-    },
     "Not clearly part of this app.": {
       "localizations": {
         "en": {
@@ -2285,6 +2253,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Niet op een plek waar Winnow mag verwijderen."
+          }
+        }
+      }
+    },
+    "Not used for a long time": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not used for a long time"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lang niet gebruikt"
           }
         }
       }
@@ -2561,12 +2545,12 @@
         }
       }
     },
-    "Protect Apps": {
+    "Protect apps": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protect Apps"
+            "value": "Protect apps"
           }
         },
         "nl": {
@@ -2577,12 +2561,12 @@
         }
       }
     },
-    "Protected Apps": {
+    "Protected apps": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Protected Apps"
+            "value": "Protected apps"
           }
         },
         "nl": {
@@ -2609,12 +2593,12 @@
         }
       }
     },
-    "Put Back": {
+    "Put back": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put Back"
+            "value": "Put back"
           }
         },
         "nl": {
@@ -2657,12 +2641,12 @@
         }
       }
     },
-    "Refresh List": {
+    "Refresh list": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Refresh List"
+            "value": "Refresh list"
           }
         },
         "nl": {
@@ -2753,12 +2737,12 @@
         }
       }
     },
-    "Report a Problem…": {
+    "Report a problem…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report a Problem…"
+            "value": "Report a problem…"
           }
         },
         "nl": {
@@ -2785,12 +2769,12 @@
         }
       }
     },
-    "Select All": {
+    "Select all": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select All"
+            "value": "Select all"
           }
         },
         "nl": {
@@ -2929,12 +2913,12 @@
         }
       }
     },
-    "Sort By": {
+    "Sort by": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sort By"
+            "value": "Sort by"
           }
         },
         "nl": {
@@ -2961,12 +2945,12 @@
         }
       }
     },
-    "Take App Off the List": {
+    "Take app off the list": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take App Off the List"
+            "value": "Take app off the list"
           }
         },
         "nl": {
@@ -3313,12 +3297,12 @@
         }
       }
     },
-    "What’s New in Winnow": {
+    "What’s new in Winnow": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What’s New in Winnow"
+            "value": "What’s new in Winnow"
           }
         },
         "nl": {
@@ -3393,22 +3377,6 @@
         }
       }
     },
-    "Winnow Help": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Winnow Help"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Winnow Help"
-          }
-        }
-      }
-    },
     "Winnow cannot remove itself. Drag it to the Trash in Finder.": {
       "localizations": {
         "en": {
@@ -3463,6 +3431,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Winnow stopt eerst de achtergrondprocessen van %1$@. Ze blijven gestopt tot je %2$@ weer opent of opnieuw inlogt."
+          }
+        }
+      }
+    },
+    "Winnow help": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow help"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow-help"
           }
         }
       }
