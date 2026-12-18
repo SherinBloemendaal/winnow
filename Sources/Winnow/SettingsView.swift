@@ -20,7 +20,7 @@ struct SettingsView: View {
                 UpdateSettings(updater: updater)
             }
             Tab(L("Access"), systemImage: "lock") {
-                AccessSettings()
+                AccessSettings(app: app)
             }
             Tab(L("History"), systemImage: "clock.arrow.circlepath") {
                 HistorySettings(app: app)
@@ -201,11 +201,19 @@ private struct UpdateSettings: View {
     }
 }
 
-/// The permissions of Privacy & Security, each with a way to its page in System Settings.
+/// The permissions of Privacy & Security: a checkmark for each that is on, a way to its page
+/// in System Settings for each that is not.
 private struct AccessSettings: View {
+    @Bindable var app: AppModel
+
     var body: some View {
         Form {
-            ForEach(Permission.allCases) { PermissionRow($0) }
+            Section {
+                ForEach(Permission.allCases) { PermissionRow(app: app, permission: $0) }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            app.refreshPermissions()
         }
     }
 }

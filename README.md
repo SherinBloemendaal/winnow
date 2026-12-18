@@ -80,7 +80,7 @@ Winnow looks for a new release once a day and offers to install it, with **Winno
 
 A part you kept shows up under **Leftovers**, where you can remove it after all. Leftovers only lists what is left of apps removed with Winnow itself. It does not hunt for leftovers of apps that were removed some other way.
 
-Settings has five tabs: **General**, **Parts**, **Updates**, **Access** (App Management, and whether Winnow has Full Disk Access) and **History**.
+Settings has five tabs: **General**, **Parts**, **Updates**, **Access** (whether App Management and Full Disk Access are on) and **History**.
 
 ## 🔒 What Winnow refuses, and why
 

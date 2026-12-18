@@ -127,11 +127,19 @@ final class Clock {
     }
 }
 
+/// What the fake Mac answers about the permissions, and which pages of System Settings
+/// Winnow opened.
+final class FakeAccess {
+    var fullDiskAccess = true
+    var opened: [URL] = []
+}
+
 /// The app model on a fake Mac: temporary folders, a fake trash, fake answers.
 struct Bench {
     let box: Sandbox
     let historyFile: URL
     let storage = MemoryStorage()
+    let access = FakeAccess()
 
     init() throws {
         box = try Sandbox()
@@ -172,7 +180,9 @@ struct Bench {
             volume: { _ in (name: "Fake HD", total: 1000, available: 400) },
             now: now,
             selfBundleID: AppInfo.bundleID,
-            selfURL: nil
+            selfURL: nil,
+            hasFullDiskAccess: { [access] in access.fullDiskAccess },
+            openSettings: { [access] in access.opened.append($0) }
         ))
     }
 

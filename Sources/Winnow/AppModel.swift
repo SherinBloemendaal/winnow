@@ -156,6 +156,10 @@ struct AppEnvironment {
     var now: () -> Date = { .now }
     var selfBundleID: String
     var selfURL: URL?
+    /// Whether Winnow has Full Disk Access. Tests pass their own answer.
+    var hasFullDiskAccess: () -> Bool = { FullDiskAccess.isGranted }
+    /// Opens a page of System Settings.
+    var openSettings: (URL) -> Void = { NSWorkspace.shared.open($0) }
 
     static var live: AppEnvironment {
         let home = FileManager.default.homeDirectoryForCurrentUser
@@ -293,8 +297,14 @@ final class AppModel {
     var isMainWindowKey = false
     var notice: Notice?
     var pending: PendingRemoval?
-    /// Whether the permissions sheet shows. It shows once, at the first launch.
-    private(set) var isShowingPermissions: Bool
+    /// Whether the permissions sheet shows. It shows while a permission is missing, at the
+    /// launch and whenever Winnow becomes active, and closes with Continue once both are on.
+    private(set) var isShowingPermissions = false
+    /// Whether Winnow has Full Disk Access, as read when Winnow last became active.
+    private(set) var hasFullDiskAccess = false
+    /// Whether the user opened App Management in System Settings since the launch. Only then
+    /// can they say it is on.
+    private(set) var openedAppManagement = false
 
     @ObservationIgnored private var scanGeneration = 0
     @ObservationIgnored private var hasStarted = false
@@ -308,12 +318,41 @@ final class AppModel {
         roots = environment.roots
         historyStore = HistoryStore(file: environment.historyFile)
         screen = settings.startScreen
-        isShowingPermissions = !settings.hasSeenPermissions
+        refreshPermissions()
     }
 
-    /// Continue in the permissions sheet: it closes and does not come back.
+    // MARK: - Permissions
+
+    func isGranted(_ permission: Permission) -> Bool {
+        switch permission {
+        case .appManagement: settings.confirmedAppManagement
+        case .fullDiskAccess: hasFullDiskAccess
+        }
+    }
+
+    var hasAllPermissions: Bool { Permission.allCases.allSatisfy(isGranted) }
+
+    /// Reads Full Disk Access again and shows the permissions sheet when a permission is
+    /// missing. Winnow cannot be used without them.
+    func refreshPermissions() {
+        hasFullDiskAccess = environment.hasFullDiskAccess()
+        if !hasAllPermissions { isShowingPermissions = true }
+    }
+
+    func openSettings(for permission: Permission) {
+        if permission == .appManagement { openedAppManagement = true }
+        environment.openSettings(permission.settingsURL)
+    }
+
+    /// The user says App Management is on. Only after its page was opened.
+    func confirmAppManagement() {
+        guard openedAppManagement else { return }
+        settings.confirmedAppManagement = true
+    }
+
+    /// Continue in the permissions sheet: it closes once both permissions are on.
     func finishPermissions() {
-        settings.hasSeenPermissions = true
+        guard hasAllPermissions else { return }
         isShowingPermissions = false
     }
 
@@ -569,6 +608,7 @@ final class AppModel {
     /// removal runs, since that ends with a fresh read of its own, and not while a scan runs.
     @discardableResult
     func becameActive() -> Task<Void, Never>? {
+        refreshPermissions()
         refreshRestorable()
         guard hasScanned else { return nil }
         return refresh()
@@ -1017,10 +1057,17 @@ final class AppModel {
         }
         let more = failures.count > 8 ? ["\n" + L("And \(Format.count(failures.count - 8)) more.")] : []
         let stopped = stoppedWithoutRecord.map { ["\n" + L("Background services stay stopped until you open \($0) again or log in again.")] } ?? []
+        let denied = failures.contains { $0.reason == .permissionDenied }
+        if denied {
+            // App Management is off after all: the sheet asks for it again once the user
+            // comes back to Winnow.
+            settings.confirmedAppManagement = false
+            openedAppManagement = false
+        }
         notice = Notice(
             title: failures.count == 1 ? L("1 part was not moved") : L("\(Format.count(failures.count)) parts were not moved"),
             message: (lines + more + stopped).joined(separator: "\n"),
-            permission: failures.contains { $0.reason == .permissionDenied } ? .appManagement : nil
+            permission: denied ? .appManagement : nil
         )
     }
 

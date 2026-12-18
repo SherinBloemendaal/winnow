@@ -657,6 +657,22 @@
         }
       }
     },
+    "Allow…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow…"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sta toe…"
+          }
+        }
+      }
+    },
     "And %@ more.": {
       "localizations": {
         "en": {
@@ -1617,6 +1633,22 @@
         }
       }
     },
+    "I turned it on": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I turned it on"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ik heb het aangezet"
+          }
+        }
+      }
+    },
     "Install updates automatically": {
       "localizations": {
         "en": {
@@ -2273,22 +2305,6 @@
         }
       }
     },
-    "Not granted": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not granted"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Niet verleend"
-          }
-        }
-      }
-    },
     "Not in a place Winnow may remove from.": {
       "localizations": {
         "en": {
@@ -2701,6 +2717,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Stop %@"
+          }
+        }
+      }
+    },
+    "Quit Winnow": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Winnow"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Winnow"
           }
         }
       }
@@ -3543,6 +3575,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Winnow heeft behouden wat nog leesbaar was en het beschadigde bestand verplaatst naar %@. Er is niets verwijderd."
+          }
+        }
+      }
+    },
+    "Winnow needs two permissions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow needs two permissions"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Winnow heeft twee toestemmingen nodig"
           }
         }
       }

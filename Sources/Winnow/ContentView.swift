@@ -48,7 +48,7 @@ struct ContentView: View {
             presenting: app.notice
         ) { notice in
             if let permission = notice.permission {
-                Button(L("Open System Settings")) { permission.openSettings() }
+                Button(L("Open System Settings")) { app.openSettings(for: permission) }
                     .accessibilityLabel(permission.openLabel)
             }
             Button(L("OK")) {}
@@ -67,7 +67,7 @@ struct ContentView: View {
             Text(request.message)
         }
         .sheet(isPresented: Binding(get: { app.isShowingPermissions }, set: { if !$0 { app.finishPermissions() } })) {
-            PermissionsSheet { app.finishPermissions() }
+            PermissionsSheet(app: app)
         }
         .task { app.start() }
         .background(WindowKeyReader(isKey: $app.isMainWindowKey))

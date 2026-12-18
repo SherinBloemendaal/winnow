@@ -80,7 +80,7 @@ final class AppSettings {
         "showAppleApps": false,
         "confirmBeforeRemoving": false,
         "showConfetti": true,
-        "hasSeenPermissions": false,
+        "confirmedAppManagement": false,
     ]
 
     var startScreen: Screen { didSet { storage.store(startScreen.rawValue, "startScreen") } }
@@ -98,8 +98,9 @@ final class AppSettings {
         }
     }
     var historyRetention: HistoryRetention { didSet { storage.store(historyRetention.rawValue, "historyRetention") } }
-    /// Whether the user went past the permissions sheet of the first launch.
-    var hasSeenPermissions: Bool { didSet { storage.store(hasSeenPermissions, "hasSeenPermissions") } }
+    /// Whether the user said App Management is on for Winnow. macOS has no way to read it; a
+    /// removal that macOS stops sets it back.
+    var confirmedAppManagement: Bool { didSet { storage.store(confirmedAppManagement, "confirmedAppManagement") } }
 
     init(storage: any SettingsStorage = UserDefaults.standard) {
         self.storage = storage
@@ -118,6 +119,6 @@ final class AppSettings {
             .flatMap { try? JSONDecoder().decode([ProtectedApp].self, from: $0) } ?? []
         historyRetention = (storage.stored("historyRetention") as? Int)
             .flatMap(HistoryRetention.init(rawValue:)) ?? .year1
-        hasSeenPermissions = flag("hasSeenPermissions")
+        confirmedAppManagement = flag("confirmedAppManagement")
     }
 }
