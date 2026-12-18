@@ -44,6 +44,9 @@ struct Notice: Identifiable {
     let id = UUID()
     var title: String
     var message: String
+    /// A permission the message asks for; the notice offers to open its page in System
+    /// Settings.
+    var permission: Permission?
 }
 
 /// One app opened to look at its parts.
@@ -290,6 +293,8 @@ final class AppModel {
     var isMainWindowKey = false
     var notice: Notice?
     var pending: PendingRemoval?
+    /// Whether the permissions sheet shows. It shows once, at the first launch.
+    private(set) var isShowingPermissions: Bool
 
     @ObservationIgnored private var scanGeneration = 0
     @ObservationIgnored private var hasStarted = false
@@ -303,6 +308,13 @@ final class AppModel {
         roots = environment.roots
         historyStore = HistoryStore(file: environment.historyFile)
         screen = settings.startScreen
+        isShowingPermissions = !settings.hasSeenPermissions
+    }
+
+    /// Continue in the permissions sheet: it closes and does not come back.
+    func finishPermissions() {
+        settings.hasSeenPermissions = true
+        isShowingPermissions = false
     }
 
     // MARK: - What the lists show
@@ -990,20 +1002,25 @@ final class AppModel {
     /// `stoppedWithoutRecord` is the name of an app whose background services were stopped
     /// although nothing of it moved: no record in History says so, so the notice does. What
     /// macOS answered when an administrator had to move the app is said in a sentence of its
-    /// own, with the app's name.
+    /// own, with the app's name, and so is a bundle macOS did not let Winnow move, with a way to
+    /// App Management in System Settings.
     private func report(_ failures: [RemovalFailure], appName: String?, stoppedWithoutRecord: String?) {
         guard !failures.isEmpty else { return }
         let lines = failures.prefix(8).map { failure in
             let name = appName ?? failure.item.url.deletingPathExtension().lastPathComponent
             let text = Self.explain(failure.reason, name: name)
-            if case .administratorMove = failure.reason { return text }
+            switch failure.reason {
+            case .administratorMove, .permissionDenied: return text
+            default: break
+            }
             return "\(Format.path(failure.item.url)): \(text)"
         }
         let more = failures.count > 8 ? ["\n" + L("And \(Format.count(failures.count - 8)) more.")] : []
         let stopped = stoppedWithoutRecord.map { ["\n" + L("Background services stay stopped until you open \($0) again or log in again.")] } ?? []
         notice = Notice(
             title: failures.count == 1 ? L("1 part was not moved") : L("\(Format.count(failures.count)) parts were not moved"),
-            message: (lines + more + stopped).joined(separator: "\n")
+            message: (lines + more + stopped).joined(separator: "\n"),
+            permission: failures.contains { $0.reason == .permissionDenied } ? .appManagement : nil
         )
     }
 
@@ -1011,6 +1028,7 @@ final class AppModel {
     private static func explain(_ reason: RemovalFailure.Reason, name: String) -> String {
         switch reason {
         case .trashFailed(let message): message
+        case .permissionDenied: L("macOS did not let Winnow move \(name). Allow Winnow under App Management in System Settings, Privacy & Security.")
         case .administratorMove(.cancelled): L("macOS did not move \(name): the administrator prompt was cancelled.")
         case .administratorMove(.notPermitted): L("macOS did not move \(name): Winnow may not ask Finder. Allow it in System Settings, Privacy & Security, Automation.")
         case .administratorMove(.unexpectedLocation(let place)): L("macOS moved \(name) to \(Format.path(place)), which is not in your Trash.")

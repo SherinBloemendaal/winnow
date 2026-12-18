@@ -46,7 +46,11 @@ struct ContentView: View {
             app.notice?.title ?? "",
             isPresented: Binding(get: { app.notice != nil }, set: { if !$0 { app.notice = nil } }),
             presenting: app.notice
-        ) { _ in
+        ) { notice in
+            if let permission = notice.permission {
+                Button(L("Open System Settings")) { permission.openSettings() }
+                    .accessibilityLabel(permission.openLabel)
+            }
             Button(L("OK")) {}
         } message: { notice in
             Text(notice.message)
@@ -61,6 +65,9 @@ struct ContentView: View {
             Button(L("Cancel"), role: .cancel) {}
         } message: { request in
             Text(request.message)
+        }
+        .sheet(isPresented: Binding(get: { app.isShowingPermissions }, set: { if !$0 { app.finishPermissions() } })) {
+            PermissionsSheet { app.finishPermissions() }
         }
         .task { app.start() }
         .background(WindowKeyReader(isKey: $app.isMainWindowKey))

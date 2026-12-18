@@ -80,6 +80,7 @@ final class AppSettings {
         "showAppleApps": false,
         "confirmBeforeRemoving": false,
         "showConfetti": true,
+        "hasSeenPermissions": false,
     ]
 
     var startScreen: Screen { didSet { storage.store(startScreen.rawValue, "startScreen") } }
@@ -97,6 +98,8 @@ final class AppSettings {
         }
     }
     var historyRetention: HistoryRetention { didSet { storage.store(historyRetention.rawValue, "historyRetention") } }
+    /// Whether the user went past the permissions sheet of the first launch.
+    var hasSeenPermissions: Bool { didSet { storage.store(hasSeenPermissions, "hasSeenPermissions") } }
 
     init(storage: any SettingsStorage = UserDefaults.standard) {
         self.storage = storage
@@ -115,5 +118,6 @@ final class AppSettings {
             .flatMap { try? JSONDecoder().decode([ProtectedApp].self, from: $0) } ?? []
         historyRetention = (storage.stored("historyRetention") as? Int)
             .flatMap(HistoryRetention.init(rawValue:)) ?? .year1
+        hasSeenPermissions = flag("hasSeenPermissions")
     }
 }

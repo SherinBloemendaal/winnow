@@ -262,3 +262,23 @@ public final class LimitedTrash: Trashing, @unchecked Sendable {
         return try inner.trash(url)
     }
 }
+
+/// A trash that refuses an app's bundle with the given error, as macOS does to an app without
+/// App Management, and moves everything else into a folder of the sandbox. This user may move
+/// every item (`Trashing.canMove`), so the bundle never goes to an administrator.
+public struct BundleRefusingTrash: Trashing {
+    public let inner: FolderTrash
+    public let error: NSError
+
+    public init(folder: URL, error: NSError) {
+        inner = FolderTrash(folder: folder)
+        self.error = error
+    }
+
+    public func canMove(_ url: URL) -> Bool { true }
+
+    public func trash(_ url: URL) throws -> URL {
+        if url.pathExtension == "app" { throw error }
+        return try inner.trash(url)
+    }
+}

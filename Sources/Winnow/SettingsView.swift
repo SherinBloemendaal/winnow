@@ -201,40 +201,11 @@ private struct UpdateSettings: View {
     }
 }
 
-/// Whether Winnow may read every folder in the Library.
-enum FullDiskAccess {
-    /// macOS only lets an app with Full Disk Access list this folder. Reading it changes nothing.
-    static var isGranted: Bool {
-        let probe = URL.libraryDirectory.appending(path: "Application Support/com.apple.TCC")
-        return (try? FileManager.default.contentsOfDirectory(atPath: probe.path(percentEncoded: false))) != nil
-    }
-
-    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!
-}
-
+/// The permissions of Privacy & Security, each with a way to its page in System Settings.
 private struct AccessSettings: View {
-    @State private var isGranted = FullDiskAccess.isGranted
-
     var body: some View {
         Form {
-            LabeledContent {
-                HStack(spacing: 10) {
-                    Pill(
-                        text: isGranted ? L("Granted") : L("Not granted"),
-                        color: isGranted ? Theme.success : Theme.failure
-                    )
-                    Button(L("Open System Settings")) { NSWorkspace.shared.open(FullDiskAccess.settingsURL) }
-                        .accessibilityLabel(L("Open Full Disk Access in System Settings"))
-                }
-            } label: {
-                TipLabel(
-                    title: L("Full Disk Access"),
-                    tip: L("Without this access Winnow cannot see every folder in your Library and finds fewer parts.")
-                )
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            isGranted = FullDiskAccess.isGranted
+            ForEach(Permission.allCases) { PermissionRow($0) }
         }
     }
 }

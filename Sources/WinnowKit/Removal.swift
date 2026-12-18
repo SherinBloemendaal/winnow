@@ -177,6 +177,11 @@ public struct RemovalFailure: Sendable {
         case refused(SafetyViolation)
         /// The Trash did not take it; the system's message.
         case trashFailed(String)
+        /// The Trash did not take the app's bundle because macOS denied it, although this user
+        /// may move the bundle (`Trashing.canMove`). macOS does that to an app without App
+        /// Management in Privacy & Security. Whether Winnow has that permission cannot be read,
+        /// so the denial is all there is to go by.
+        case permissionDenied
         /// The app's bundle needed an administrator, and macOS did not move it as asked.
         case administratorMove(PrivilegedMoveError)
         /// Not tried, because the app's bundle could not be moved.
@@ -392,11 +397,30 @@ public struct RemovalEngine: Sendable {
                 failures.append(RemovalFailure(item: item, reason: .administratorMove(refusal)))
                 bundleFailed = true
             } catch {
-                failures.append(RemovalFailure(item: item, reason: .trashFailed(error.localizedDescription)))
+                // A bundle only reaches the Trash here after `canMove` said this user may move
+                // it, so a denial is macOS refusing Winnow. A Library item keeps the system's
+                // own message.
+                let reason: RemovalFailure.Reason = item.kind == .app && Self.isPermissionDenied(error)
+                    ? .permissionDenied
+                    : .trashFailed(error.localizedDescription)
+                failures.append(RemovalFailure(item: item, reason: reason))
                 bundleFailed = item.kind == .app
             }
         }
         return RemovalOutcome(record: record.items.isEmpty ? nil : record, failures: failures, stoppedServices: stopped)
+    }
+
+    /// Whether the Trash refused for lack of permission: `EPERM` or `EACCES`, or Cocoa's
+    /// `NSFileWriteNoPermissionError`, on the error itself or on an error it wraps.
+    public static func isPermissionDenied(_ error: any Error) -> Bool {
+        let failure = error as NSError
+        switch (failure.domain, failure.code) {
+        case (NSPOSIXErrorDomain, Int(EPERM)), (NSPOSIXErrorDomain, Int(EACCES)), (NSCocoaErrorDomain, NSFileWriteNoPermissionError):
+            return true
+        default:
+            guard let underlying = failure.userInfo[NSUnderlyingErrorKey] as? NSError else { return false }
+            return isPermissionDenied(underlying)
+        }
     }
 
     /// Moves an app's bundle that this user may not move through `privileged`.
